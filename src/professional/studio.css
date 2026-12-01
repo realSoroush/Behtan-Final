@@ -36,3 +36,72 @@
  .studio .studio-training-group .studio-row>button{max-width:100%}
  .studio input,.studio textarea,.studio .panel-select{min-width:0}
 }
+
+/* Nutrition's editable workspace within the existing dialog. */
+.studio-nutrition-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--studio-line);
+  border-radius: 16px;
+  background: var(--pro-surface);
+}
+.studio-nutrition-heading-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--pro-tint);
+  color: var(--pro-green);
+}
+.studio-nutrition-editor .studio-nutrition-heading h3 { font-size: 19px; line-height: 1.45; font-weight: 700; }
+.studio-nutrition-editor .studio-title-row {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, .42fr) auto;
+  gap: 12px;
+  margin-block: 14px;
+}
+.studio-nutrition-editor .studio-title-row > label { max-width: none; font-weight: 700; }
+.studio-nutrition-editor .studio-title-row > button {
+  margin: 0;
+  background: var(--pro-green);
+  color: var(--studio-active-ink);
+  border-color: var(--pro-green);
+  font-weight: 700;
+}
+.studio-nutrition-editor .studio-title-row > button:hover:enabled {
+  background: var(--pro-green);
+  border-color: var(--pro-green);
+  filter: brightness(.92);
+}
+.studio-nutrition-editor .studio-nutrition-total {
+  padding: 16px;
+  border-color: var(--studio-line);
+  background: var(--pro-tint);
+  color: var(--studio-ink);
+}
+.studio-nutrition-editor .studio-nutrition-total .studio-row > span { color: var(--studio-muted); }
+.studio-nutrition-editor .studio-macros { gap: 8px; }
+.studio-nutrition-editor .studio-macros > span {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--pro-surface);
+}
+.studio-nutrition-editor .studio-jump-nav button {
+  border-color: transparent;
+  background: var(--pro-field);
+  color: var(--pro-green);
+  font-weight: 700;
+}
+.studio-nutrition-editor :is(.studio-bank, .studio-editor, .authored-live-preview) { border-radius: 16px; }
+.studio-nutrition-editor :is(.studio-bank, .studio-editor) h4 { font-size: 15px; }
+.studio-nutrition-editor .studio-bank-list > button { padding-inline: 8px; border-radius: 8px; }
+.studio-nutrition-editor .studio-save-bar { border-radius: 12px; }
+@media (max-width: 760px) {
+  .studio-nutrition-editor .studio-title-row { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .studio-nutrition-editor .studio-nutrition-heading { padding: 12px; }
+}

@@ -5,7 +5,7 @@ import { ManualTrainingBuilder } from './training/ManualTrainingBuilder';
 import { NutritionStudio } from './NutritionStudio';
 import { AuthoredNutritionPreview } from './AuthoredNutritionPreview';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileDown, Copy, Save, Sparkles, RefreshCw } from 'lucide-react';
+import { FileDown, Copy, Save, Sparkles, RefreshCw, PenLine } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { rpc } from './api';
 import { proErrorMessage } from './contracts';
@@ -117,8 +117,16 @@ export function AuthoredPlanEditor({ org, record, revision, kind, name, canWrite
     finally { pending.current = false; if (alive.current) { setBusy(false); notify.current(false); } }
   }
   const validation = validateAuthored(content, kind);
-  return <section className="pro-authored-editor studio" aria-busy={busy}>
-    <div className="studio-intro"><div><small>پروندهٔ {name}</small><h3>{kind === 'training' ? 'برنامه‌سازی، با کنترل کامل شما.' : 'تغذیه، با دقت در هر وعده.'}</h3><p>{kind === 'training' ? 'حرکت‌ها را انتخاب کنید، کنار هم بچینید و نتیجه را همان لحظه ببینید.' : 'وعده‌ها را بچینید، مقدار مواد را تنظیم کنید و جمع برنامه را زنده ببینید.'}</p></div><span className="studio-pill">{kind === 'training' ? 'استودیوی تمرین' : 'استودیوی تغذیه'}</span></div>
+  return <section className={`pro-authored-editor studio${kind === 'nutrition' ? ' studio-nutrition-editor' : ''}`} aria-busy={busy}>
+    {kind === 'nutrition' ? (
+      <div className="studio-nutrition-heading">
+        <span className="studio-nutrition-heading-icon"><PenLine size={22} aria-hidden="true" /></span>
+        <div>
+          <h3>استودیوی تغذیه</h3>
+          <small>پروندهٔ {name}</small>
+        </div>
+      </div>
+    ) : <div className="studio-intro"><div><small>پروندهٔ {name}</small><h3>برنامه‌سازی، با کنترل کامل شما.</h3><p>حرکت‌ها را انتخاب کنید، کنار هم بچینید و نتیجه را همان لحظه ببینید.</p></div><span className="studio-pill">استودیوی تمرین</span></div>}
     {error && <p role="alert" className="pro-error">{error}</p>}{notice && <p role="status" className="pro-success">{notice}</p>}
     {!canWrite && <p role="status" className="pro-muted">مشاهده و دانلود سوابق فعال است؛ ساخت نسخهٔ جدید فعلاً بسته است.</p>}
     {canWrite && <>

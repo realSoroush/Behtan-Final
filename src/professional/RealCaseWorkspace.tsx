@@ -1,3 +1,4 @@
+import './nutrition-drafting.css';
 import { StudioOverview, type ProView } from './StudioOverview';
 import { MealSettingsFields } from '../components/ui/MealSettingsFields';
 import { DEFAULT_MEAL_SETTINGS } from '../utils/mealSettings';
@@ -8,7 +9,7 @@ import {fromPrintedPlan} from './studioModel';
 import type {AuthoredContent} from './authoredPlan';
 import {PanelModal} from "@/components/ui/PanelModal";
 import { PanelSelect } from "@/components/ui/PanelSelect";
-import { Archive, ArchiveRestore, ArrowRight, Check, ChevronLeft, FileText, FolderHeart, Plus, RefreshCw, Save, Search, Sparkles, UserRound, X, ScanLine, PenLine } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDown, ArrowLeft, ArrowRight, Check, ChevronLeft, FileText, FolderHeart, Plus, RefreshCw, Save, Search, Sparkles, UserRound, X, ScanLine, PenLine } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { CaseIntakeForm } from "./CaseIntakeForm";
 import {
@@ -670,64 +671,97 @@ function RealCaseDetail({
                 <div className="pro-actions"><button disabled={busy||historyPage===0} onClick={()=>void run(async()=>{const r=await realCaseApi.history(org,id,historyPage-1);setHistory(r.rows);setHistoryPage(p=>p-1);})}>نسخه‌های جدیدتر</button><span>صفحه {(historyPage+1).toLocaleString('fa-IR')}</span><button disabled={busy||(historyPage+1)*10>=historyTotal} onClick={()=>void run(async()=>{const r=await realCaseApi.history(org,id,historyPage+1);setHistory(r.rows);setHistoryPage(p=>p+1);})}>نسخه‌های قدیمی‌تر</button></div>
               </details>
               {!access?.can_write && <p role="status" className="pro-muted">ساخت و ویرایش در این پنل فعلاً غیرفعال است؛ مشاهده سوابق و خروجی PDF فعال است.</p>}
-              <section id="pro-plan-builder" className="pro-generation">
-                <div className="pro-generation-choice"><div><h3>ابزار تدوین شما</h3><p className="pro-muted">با پیش‌نویس موتور شروع کنید یا برنامه را از ابتدا با نظر خودتان بچینید.</p></div><button disabled={busy||dirty||stale} onClick={()=>{setAuthoredSeed(undefined);setAuthoredOpen(true);}}><PenLine size={17}/> تدوین اختصاصی تغذیه و سوابق</button></div>
-                {!access?.modules?.nutrition&&<p role="status" className="pro-muted">ماژول تغذیه در اشتراک فعلی فعال نیست؛ سوابق و PDFهای قبلی قابل مشاهده‌اند.</p>}
-                <div className="pro-block-heading"><span className="pro-block-icon"><Sparkles size={22} /></span><div><small>قدم بعدی</small><h3>ساخت برنامه غذایی</h3></div></div>
-                {form.custom_allergy_notes && <p className="studio-notice">حساسیت ثبت‌شده توسط متخصص: {form.custom_allergy_notes} — در تولید خودکار اعمال نمی‌شود؛ برنامه را پیش از تحویل تطبیق دهید.</p>}
-                <p>
-                  برنامه با موتور به‌تن تولید می‌شود. در PDF از هر وعده یک منو
-                  انتخاب خواهد شد.
-                </p>
-                <div className="pro-form-grid">
-                  <label>
-                    تعداد منو برای هر وعده
-                    <PanelSelect
-                      aria-label="تعداد منو"
-                      value={count}
-                      disabled={busy}
-                      onChange={(e) => { setCount(Number(e.target.value)); invalidatePreview(); }}
-                    >
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <option key={n} value={n}>
-                          {n.toLocaleString("fa-IR")}
-                        </option>
-                      ))}
-                    </PanelSelect>
-                  </label>
-                  <JalaliDateInput label="تاریخ برنامه" value={date} disabled={busy} onChange={value => { setDate(value); invalidatePreview(); }} />
+              <section id="pro-plan-builder" className="pro-generation pro-nutrition-drafting" aria-labelledby="pro-drafting-title">
+                <header className="pro-drafting-header">
+                  <div className="pro-drafting-heading">
+                    <span className="pro-block-icon"><PenLine size={22} aria-hidden="true" /></span>
+                    <div>
+                      <h3 id="pro-drafting-title">تدوین برنامهٔ غذایی</h3>
+                      <p>از یک پیش‌نویس آماده شروع کنید یا برنامه را وعده‌به‌وعده بچینید.</p>
+                    </div>
+                  </div>
+                  <a className="pro-drafting-archive-link" href="#pro-saved-programs"><FileText size={17} aria-hidden="true" />سوابق برنامه‌ها</a>
+                </header>
+                <div className="pro-drafting-paths">
+                  <a className="pro-drafting-path pro-drafting-path--auto" href="#pro-nutrition-settings">
+                    <span className="pro-drafting-icon"><Sparkles size={21} aria-hidden="true" /></span>
+                    <span className="pro-drafting-path-copy">
+                      <strong>ساخت با به‌تن</strong>
+                      <small>پیش‌نویس بر اساس اطلاعات پرونده</small>
+                    </span>
+                    <ArrowDown size={18} aria-hidden="true" />
+                  </a>
+                  <button type="button" className="pro-drafting-path" disabled={busy || dirty || stale}
+                    aria-label="تدوین اختصاصی تغذیه و سوابق"
+                    onClick={() => { setAuthoredSeed(undefined); setAuthoredOpen(true); }}>
+                    <span className="pro-drafting-icon"><PenLine size={20} aria-hidden="true" /></span>
+                    <span className="pro-drafting-path-copy">
+                      <strong>تدوین دستی</strong>
+                      <small>تنظیم وعده‌ها و مقدار مواد غذایی</small>
+                    </span>
+                    <ArrowLeft size={18} aria-hidden="true" />
+                  </button>
                 </div>
-                <MealSettingsFields value={mealSettings} disabled={busy} onChange={value => { setMealSettings(value); invalidatePreview(); }} />
-                <p className="pro-muted">هر منو یک انتخاب جایگزین برای همان وعده است. برنامه با تعداد انتخاب‌شده در همهٔ وعده‌ها ساخته می‌شود.</p>
-                <label>
-                  توضیحات برای مراجع
-                  <textarea
-                    maxLength={2000}
-                    value={notes}
-                    disabled={busy}
-                    onChange={(e) => { setNotes(e.target.value); invalidatePreview(); }}
-                  />
-                </label>
-                <button
-                  className="pro-primary pro-generate-button"
-                  disabled={
-                    busy || archived ||
-                    dirty ||
-                    stale ||
-                    !date || connectionWarning || !access?.can_write || !access?.modules?.nutrition
-                  }
-                  onClick={() => void generate()}
-                >
-                  <Sparkles size={18} /> تولید و پیش‌نمایش برنامه
-                </button>
-                {error && generationFailure && <div ref={generationFeedback} tabIndex={-1} className="pro-generation-feedback">
-                  <p role="alert" className="pro-error">{error}</p>
-                </div>}
-                {dirty && (
-                  <p className="pro-muted">
-                    قبل از تولید، پاسخ‌های ویرایش‌شده را ذخیره کنید.
-                  </p>
-                )}
+                {!access?.modules?.nutrition && <p role="status" className="pro-muted">ماژول تغذیه در اشتراک فعلی فعال نیست؛ سوابق و PDFهای قبلی قابل مشاهده‌اند.</p>}
+                <section id="pro-nutrition-settings" className="pro-drafting-settings" aria-labelledby="pro-nutrition-settings-title">
+                  <h4 id="pro-nutrition-settings-title">تنظیمات پیش‌نویس خودکار</h4>
+                  {form.custom_allergy_notes && <p className="studio-notice">حساسیت ثبت‌شده توسط متخصص: {form.custom_allergy_notes} — در تولید خودکار اعمال نمی‌شود؛ برنامه را پیش از تحویل تطبیق دهید.</p>}
+                  <div className="pro-form-grid">
+                    <label>
+                      تعداد منو برای هر وعده
+                      <PanelSelect
+                        aria-label="تعداد منو"
+                        value={count}
+                        disabled={busy}
+                        onChange={(e) => { setCount(Number(e.target.value)); invalidatePreview(); }}
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <option key={n} value={n}>
+                            {n.toLocaleString("fa-IR")}
+                          </option>
+                        ))}
+                      </PanelSelect>
+                    </label>
+                    <JalaliDateInput label="تاریخ برنامه" value={date} disabled={busy} onChange={value => { setDate(value); invalidatePreview(); }} />
+                  </div>
+                  <div className="pro-drafting-meals">
+                    <MealSettingsFields value={mealSettings} disabled={busy} onChange={value => { setMealSettings(value); invalidatePreview(); }} />
+                  </div>
+                  <p className="pro-drafting-hint">برای هر وعده، منوهای جایگزین ساخته می‌شوند. در PDF از هر وعده یک منو انتخاب می‌شود.</p>
+                  <label className="pro-drafting-notes">
+                    توضیحات برای مراجع
+                    <textarea
+                      maxLength={2000}
+                      rows={2}
+                      value={notes}
+                      disabled={busy}
+                      onChange={(e) => { setNotes(e.target.value); invalidatePreview(); }}
+                    />
+                  </label>
+                  <div className="pro-drafting-submit">
+                    <button
+                      type="button"
+                      className="pro-primary pro-generate-button"
+                      disabled={
+                        busy || archived ||
+                        dirty ||
+                        stale ||
+                        !date || connectionWarning || !access?.can_write || !access?.modules?.nutrition
+                      }
+                      onClick={() => void generate()}
+                    >
+                      <Sparkles size={18} /> تولید و پیش‌نمایش برنامه
+                    </button>
+                  </div>
+                  {error && generationFailure && <div ref={generationFeedback} tabIndex={-1} className="pro-generation-feedback">
+                    <p role="alert" className="pro-error">{error}</p>
+                  </div>}
+                  {dirty && (
+                    <p className="pro-muted">
+                      قبل از تولید، پاسخ‌های ویرایش‌شده را ذخیره کنید.
+                    </p>
+                  )}
+                </section>
                 {(generating || (plan && previewOpen)) && (
                   <PanelModal title={generating ? 'در حال ساخت برنامه غذایی' : 'برنامه غذایی مراجع'} busy={busy} onClose={() => setPreviewOpen(false)}>
                     {generating ? (
@@ -766,9 +800,14 @@ function RealCaseDetail({
                     </>}
                   </PanelModal>
                 )}
-                <div id="pro-saved-programs" className="pro-block-heading pro-saved-heading"><span className="pro-block-icon"><FileText size={21} /></span><div><small>آرشیو مراجع</small><h3>برنامه‌های ذخیره‌شده</h3></div></div>
+              </section>
+              <section id="pro-saved-programs" className="pro-drafting-history" aria-labelledby="pro-saved-programs-title">
+                <div className="pro-drafting-heading">
+                  <span className="pro-block-icon"><FileText size={21} aria-hidden="true" /></span>
+                  <h3 id="pro-saved-programs-title">برنامه‌های ذخیره‌شده</h3>
+                </div>
                 <h4>برنامه‌های خودکار تغذیه</h4>
-                {!plans.length && <p>هنوز برنامهٔ خودکار ذخیره نشده است.</p>}
+                {!plans.length && <p className="pro-drafting-empty">هنوز برنامهٔ خودکار ذخیره نشده است.</p>}
                 <ul className="pro-cases">
                   {plans.map((p) => (
                     <li key={p.id}>
@@ -793,7 +832,7 @@ function RealCaseDetail({
                     </li>
                   ))}
                 </ul>
-                <div className="pro-actions"><button disabled={busy||plansPage===0} onClick={()=>void run(async()=>{const r=await realCaseApi.plans(org,id,plansPage-1);setPlans(r.rows);setPlansPage(p=>p-1);})}>برنامه‌های جدیدتر</button><span>صفحه {(plansPage+1).toLocaleString('fa-IR')} · {plansTotal.toLocaleString('fa-IR')} برنامه</span><button disabled={busy||(plansPage+1)*10>=plansTotal} onClick={()=>void run(async()=>{const r=await realCaseApi.plans(org,id,plansPage+1);setPlans(r.rows);setPlansPage(p=>p+1);})}>برنامه‌های قدیمی‌تر</button></div>
+                {(plansTotal > 10 || plansPage > 0) && <div className="pro-actions pro-drafting-pagination"><button disabled={busy||plansPage===0} onClick={()=>void run(async()=>{const r=await realCaseApi.plans(org,id,plansPage-1);setPlans(r.rows);setPlansPage(p=>p-1);})}>برنامه‌های جدیدتر</button><span>صفحه {(plansPage+1).toLocaleString('fa-IR')} · {plansTotal.toLocaleString('fa-IR')} برنامه</span><button disabled={busy||(plansPage+1)*10>=plansTotal} onClick={()=>void run(async()=>{const r=await realCaseApi.plans(org,id,plansPage+1);setPlans(r.rows);setPlansPage(p=>p+1);})}>برنامه‌های قدیمی‌تر</button></div>}
                 <Suspense fallback={<AppLoading label="در حال بازکردن ابزار پرونده…" />}><AuthoredPlanArchive key={`${org}:${id}:${authoredArchiveVersion}`} org={org} record={id} name={form.display_name} phone={form.phone} deliveryEnabled={access?.nutrition_delivery === true} canDeliver={Boolean(access?.can_write&&access?.modules?.nutrition)&&!archived&&!dirty&&!stale&&!connectionWarning} /></Suspense>
               </section>
             </>
