@@ -6,8 +6,8 @@ import './panel-select.css';
 // Preserve pre-paint measurement in browsers without SSR layout-effect warnings.
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-type Props = SelectHTMLAttributes<HTMLSelectElement>;
-export function PanelSelect({ children, value, defaultValue, onChange, disabled, className, id: suppliedId, style, ...props }: Props) {
+type Props = SelectHTMLAttributes<HTMLSelectElement> & { minMenuWidth?: number };
+export function PanelSelect({ children, value, defaultValue, onChange, disabled, className, id: suppliedId, style, minMenuWidth = 0, ...props }: Props) {
   const generatedId = useId(), id = suppliedId ?? generatedId;
   const native = useRef<HTMLSelectElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), [active, setActive] = useState(0), [label, setLabel] = useState('');
@@ -40,7 +40,8 @@ export function PanelSelect({ children, value, defaultValue, onChange, disabled,
   function position() {
     const r = trigger.current!.getBoundingClientRect(), height = Math.min(280, innerHeight - 24);
     const needed = Math.min(height, options.length * 46 + 12);
-    setBox({ left: Math.max(8, Math.min(r.left, innerWidth - r.width - 8)), top: innerHeight - r.bottom - 12 >= needed ? r.bottom + 6 : Math.max(8, r.top - needed - 6), width: Math.min(r.width, innerWidth - 16), height });
+    const width = Math.min(Math.max(r.width, minMenuWidth), innerWidth - 16);
+    setBox({ left: Math.max(8, Math.min(r.left, innerWidth - width - 8)), top: innerHeight - r.bottom - 12 >= needed ? r.bottom + 6 : Math.max(8, r.top - needed - 6), width, height });
   }
   function show() {
     if (native.current?.matches(':disabled') || !options.length) return;
@@ -63,7 +64,7 @@ export function PanelSelect({ children, value, defaultValue, onChange, disabled,
     const scroll = (e: Event) => { if (!menu.current?.contains(e.target as Node)) position(); };
     window.addEventListener('scroll', scroll, true); document.addEventListener('pointerdown', outside); window.addEventListener('resize', close);
     return () => { window.removeEventListener('scroll', scroll, true); document.removeEventListener('pointerdown', outside); window.removeEventListener('resize', close); };
-  }, [open, options.length]);
+  }, [open, options.length, minMenuWidth]);
   useBrowserLayoutEffect(() => {
     const list = menu.current, option = list?.querySelector<HTMLElement>(`[data-index="${active}"]`);
     if (open && list && option) {

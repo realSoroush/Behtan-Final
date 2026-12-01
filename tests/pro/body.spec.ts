@@ -21,7 +21,7 @@ const report: BodyReport = {
 };
 test("subscription navigation keeps the directory available and exposes the selected section", async ({ page }) => {
   await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   const button=page.getByRole("button",{name:"اشتراک و ظرفیت",exact:true});
   await button.click();
   await expect(page.getByRole("heading",{name:"اشتراک و ظرفیت",exact:true})).toBeVisible();
@@ -51,7 +51,7 @@ test("body report is optional, approved explicitly and no AI body fat is invente
     approved = true;
     return r.fulfill({ json: null });
   });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -86,7 +86,7 @@ test("custom selects remain usable inside native modal top layer", async ({
   page,
 }) => {
   await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -137,7 +137,7 @@ test("existing approved reports remain visible when workspace is read-only", asy
       ],
     }),
   );
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await expect(
     page.getByRole("button", { name: "پرونده جدید", exact: true }),
   ).toBeDisabled();
@@ -187,7 +187,7 @@ test("photo upload strips metadata and retries the same request after connection
     ];
     await route.fulfill({ json: { id: stored[0].id, report } });
   });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -257,7 +257,7 @@ test("revocation closes nested report dialogs and restores page scrolling", asyn
       ],
     }),
   );
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -286,7 +286,7 @@ test("nutrition preview, saving and PDF work without requesting body reports", a
     return route.abort('failed');
   });
 
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page.getByRole("button", { name: "بازکردن پرونده", exact: true }).click();
   await page.getByRole("button", { name: "تولید و پیش‌نمایش برنامه", exact: true }).click();
   await page.getByRole("button", { name: "ذخیره این برنامه", exact: true }).click();

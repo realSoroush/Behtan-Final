@@ -1,3 +1,4 @@
+import { StudioOverview, type ProView } from './StudioOverview';
 import { MealSettingsFields } from '../components/ui/MealSettingsFields';
 import { DEFAULT_MEAL_SETTINGS } from '../utils/mealSettings';
 import { JalaliDateInput } from '@/components/ui/JalaliDateInput';
@@ -7,7 +8,7 @@ import {fromPrintedPlan} from './studioModel';
 import type {AuthoredContent} from './authoredPlan';
 import {PanelModal} from "@/components/ui/PanelModal";
 import { PanelSelect } from "@/components/ui/PanelSelect";
-import { Archive, ArchiveRestore, ArrowRight, Check, ChevronLeft, FileText, FolderHeart, Plus, RefreshCw, Save, Search, Sparkles, UserRound, Users, Dumbbell, Utensils, ScanLine, ArrowUpLeft, PenLine } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Check, ChevronLeft, FileText, FolderHeart, Plus, RefreshCw, Save, Search, Sparkles, UserRound, X, ScanLine, PenLine } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { CaseIntakeForm } from "./CaseIntakeForm";
 import {
@@ -47,19 +48,32 @@ export function RealCaseWorkspace({
   roles,
   view = "cases",
   onDirty,
+  navigate,
+  initialCase,
 }: {
   org: string;
   roles: ProRole[];
-  view?: string;
+  view?: ProView;
+  navigate: (view: ProView, target?: string) => void;
+  initialCase: string | null;
   onDirty?: (value:boolean)=>void;
 }) {
   const [rows, setRows] = useState<CaseSummary[]>([]),
-    [selected, setSelected] = useState<string | null>(null),
+    [selected, setSelected] = useState(initialCase),
+    [recent, setRecent] = useState<CaseSummary[]>([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [archivedOnly,setArchivedOnly]=useState(false),
     [search, setSearch] = useState(""), [query,setQuery] = useState(''), [page,setPage] = useState(0),
     [total,setTotal] = useState(0), [access,setAccess] = useState<WorkspaceStatus|null>(null);
+  const canBrowse = roles.some(role => role === 'owner' || role === 'practitioner');
+  const overviewView = view === 'overview';
+  const visibleQuery = overviewView ? '' : query;
+  const visiblePage = overviewView ? 0 : page;
+  const visibleArchive = overviewView ? false : archivedOnly;
+  const canCreate = Boolean(canBrowse && !busy && access?.can_write &&
+    (access.case_limit === null || access.case_count < access.case_limit));
+  const searchInput = useRef<HTMLInputElement>(null);
   const seq = useRef(0);
   const archiveKeys=useRef(new Map<string,string>());
   const load = useCallback(async () => {
@@ -67,14 +81,22 @@ export function RealCaseWorkspace({
     setBusy(true);
     setError("");
     try {
-      const [data,status] = await Promise.all([realCaseApi.list(org,query,page,archivedOnly),realCaseApi.status(org)]);
-      if (seq.current === n) {setRows(data.rows);setTotal(data.total);setAccess(status);}
+      const [data, status] = await Promise.all([
+        canBrowse ? realCaseApi.list(org, visibleQuery, visiblePage, visibleArchive) : Promise.resolve({ rows: [], total: 0 }),
+        realCaseApi.status(org),
+      ]);
+      if (seq.current === n) {
+        setRows(data.rows);
+        setTotal(data.total);
+        setAccess(status);
+        if (!visibleQuery && visiblePage === 0 && !visibleArchive) setRecent(data.rows.slice(0, 3));
+      }
     } catch (e) {
       if (seq.current === n) setError(message(e));
     } finally {
       if (seq.current === n) setBusy(false);
     }
-  }, [org,query,page,archivedOnly]);
+  }, [org, canBrowse, visibleQuery, visiblePage, visibleArchive]);
   useEffect(() => {
     void load();
     const requests = seq;
@@ -82,6 +104,23 @@ export function RealCaseWorkspace({
       requests.current++;
     };
   }, [load]);
+  useEffect(() => {
+    const next = normalizeCaseSearch(search);
+    if (overviewView || next === query) return;
+    const timer = window.setTimeout(() => {
+      setPage(0);
+      setQuery(next);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, query, overviewView]);
+
+  function clearSearch() {
+    setSearch('');
+    setQuery('');
+    setPage(0);
+    searchInput.current?.focus();
+  }
+
   async function archiveRow(row:CaseSummary){
     if(busy||!access?.can_write)return;
     const next=!row.archived_at;
@@ -90,79 +129,70 @@ export function RealCaseWorkspace({
     if(!archiveKeys.current.has(request))archiveKeys.current.set(request,crypto.randomUUID());
     setBusy(true);setError('');try{await realCaseApi.archive(org,row.id,row.archive_revision??0,next,archiveKeys.current.get(request)!);await load();}catch(e){setError(message(e));}finally{setBusy(false);}
   }
-  if (!roles.some((r) => r === "owner" || r === "practitioner"))
-    return (
+  const overview = overviewView && (
+    <StudioOverview status={access} recent={canBrowse ? recent : []} busy={busy} error={error}
+      canCreate={canCreate} navigate={navigate} retry={() => void load()} />
+  );
+  if (!canBrowse) {
+    return overview || (
       <section className="pro-panel">
-        <p>
-          دسترسی ساخت و مشاهده برنامه برای نقش مالک یا کارشناس فضای کاری فعال
-          است.
-        </p>
+        <p>دسترسی ساخت و مشاهده برنامه برای نقش مالک یا کارشناس فضای کاری فعال است.</p>
       </section>
     );
-  if (selected !== null)
+  }
+  if (selected !== null) {
     return (
-      <RealCaseDetail
-        key={selected}
-        org={org}
-        view={view}
-        onDirty={onDirty}
-        initialId={selected === "new" ? null : selected}
-        onBack={() => {
-          setSelected(null);
-          void load();
-        }}
-      />
+      <>
+        {overview}
+        <div hidden={overviewView}>
+          <RealCaseDetail key={selected} org={org} view={view} onDirty={onDirty}
+            initialId={selected === "new" ? null : selected}
+            onBack={() => { setSelected(null); void load(); }} />
+        </div>
+      </>
     );
+  }
+  if (overview) return overview;
+
+  const title = view === 'training' ? 'انتخاب مراجع برای برنامه تمرینی' :
+    view === 'nutrition' ? 'انتخاب مراجع برای برنامه غذایی' :
+    view === 'history' ? 'انتخاب مراجع برای مشاهده سوابق' : 'مراجعان';
   return (
-    <section className="pro-panel pro-record-workspace pro-directory">
-      <div className="pro-toolbar pro-directory-heading">
-        <div>
-          <h2>{view === "training" ? "انتخاب مراجع برای برنامه تمرینی" : view === "nutrition" ? "انتخاب مراجع برای برنامه غذایی" : view === "history" ? "انتخاب مراجع برای مشاهده سوابق" : "مراجعان"}</h2>
-          <p>پرونده‌ها و برنامه‌های مراجعان فضای کاری</p>
-        </div>
-        <div className="pro-actions">
-          <button className="pro-directory-refresh" aria-label="دریافت مجدد" title="دریافت مجدد" disabled={busy} onClick={() => void load()}>
-            <RefreshCw size={17} aria-hidden="true" className={busy ? "pro-spin" : ""} />
-          </button>
-          <button className="pro-primary" disabled={busy||!access?.can_write||(access.case_limit!==null&&access.case_count>=access.case_limit)} onClick={() => setSelected("new")}>
-            <Plus size={18} /> پرونده جدید
-          </button>
-        </div>
+    <>
+      <div className="pro-directory-heading">
+        <div><h1 className="pro-page-title">{title}</h1><p>پرونده‌ها و برنامه‌های مراجعان فضای کاری</p></div>
+        <button type="button" className="pro-primary" disabled={!canCreate} onClick={() => setSelected("new")}>
+          <Plus size={17} aria-hidden="true" /> پرونده جدید
+        </button>
       </div>
-      {access && <div className="pro-overview" aria-label="خلاصه فضای کاری">
-        <div><span className="pro-stat-icon"><Users size={19} /></span><span><small>پرونده‌های فضای کاری</small><strong>{access.case_count.toLocaleString('fa-IR')} <em>{access.case_limit !== null ? 'از '+access.case_limit.toLocaleString('fa-IR') : 'پرونده'}</em></strong></span></div>
-        <div><span className={'pro-license-dot '+(!access.can_write?'is-paused':'')} /><span><small>وضعیت دسترسی</small><strong className="pro-stat-caption">{access.can_write ? 'آمادهٔ ساخت برنامه' : 'مشاهدهٔ سوابق'}<em>{access.expires_at ? 'تا '+new Date(access.expires_at).toLocaleDateString('fa-IR') : 'فضای کاری فعال'}</em></strong></span></div>
-      </div>}
-      {access && !access.can_write && <p className="pro-muted">ساخت و ویرایش فعلاً غیرفعال است؛ همه سوابق و PDFها در دسترس‌اند. برای ادامه، از «اشتراک و ظرفیت» درخواست تمدید ثبت کنید.</p>}
-      <div className="pro-directory-controls">
-        <form className="pro-search-bar" onSubmit={(event) => {
-          event.preventDefault();
-          setPage(0);
-          setQuery(normalizeCaseSearch(search));
-        }}>
-          <label>
-            <span className="sr-only">جست‌وجوی نام یا شماره</span>
-            <Search size={19} aria-hidden="true" />
-            <input placeholder="نام یا شماره تماس مراجع…" aria-label="جست‌وجوی پرونده" type="search" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
-          </label>
-          <button type="submit" disabled={busy}>جستجو</button>
-          {(query || search) && <button type="button" disabled={busy} onClick={() => {
-            setSearch('');
-            setQuery('');
+      {access && !access.can_write && <p className="pro-directory-readonly pro-muted">ساخت و ویرایش فعلاً غیرفعال است؛ سوابق و PDFها در دسترس‌اند. برای ادامه، از «اشتراک و ظرفیت» درخواست تمدید ثبت کنید.</p>}
+      <section className="pro-panel pro-record-workspace pro-directory" aria-label="فهرست پرونده‌ها">
+        <div className="pro-directory-controls">
+          <form className="pro-search-bar" role="search" onSubmit={(event) => {
+            event.preventDefault();
             setPage(0);
-          }}>نمایش همه مراجعان</button>}
-        </form>
-        <div className="pro-directory-filter" role="group" aria-label="وضعیت پرونده">
-          <button type="button" aria-pressed={!archivedOnly} onClick={() => { setArchivedOnly(false); setPage(0); }}>پرونده‌های فعال</button>
-          <button type="button" aria-pressed={archivedOnly} onClick={() => { setArchivedOnly(true); setPage(0); }}><Archive size={16} aria-hidden="true" />بایگانی</button>
+            setQuery(normalizeCaseSearch(search));
+          }}>
+            <label>
+              <Search size={19} aria-hidden="true" />
+              <input ref={searchInput} placeholder="نام یا شماره تماس مراجع" aria-label="جست‌وجوی پرونده"
+                type="search" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
+            </label>
+            {(query || search) && <button type="button" aria-label="نمایش همه مراجعان" title="پاک کردن جست‌وجو"
+              onClick={clearSearch}><X size={17} aria-hidden="true" /></button>}
+          </form>
+          <div className="pro-directory-filter" role="group" aria-label="وضعیت پرونده">
+            <button type="button" aria-label="پرونده‌های فعال" aria-pressed={!archivedOnly} onClick={() => { setArchivedOnly(false); setPage(0); }}>فعال</button>
+            <button type="button" aria-pressed={archivedOnly} onClick={() => { setArchivedOnly(true); setPage(0); }}><Archive size={16} aria-hidden="true" />بایگانی</button>
+          </div>
         </div>
-      </div>
-      <div className="pro-directory-list-info">
-        {!busy && !error && <span className="pro-result-count" role="status">{total.toLocaleString("fa-IR")} {query ? 'نتیجه' : 'پرونده'}</span>}
-      </div>
+        {!busy && !error && <div className="pro-directory-list-info">
+          <span role="status">{total.toLocaleString("fa-IR")} {query ? 'نتیجه' : 'پرونده'}</span>
+          <span>به‌ترتیب آخرین ویرایش</span>
+        </div>}
       {error && (
         <p role="alert" className="pro-error">
-          {error}
+          {error}<button type="button" onClick={() => void load()}><RefreshCw size={16} />تلاش مجدد</button>
         </p>
       )}
       {busy && <AppLoading label="در حال دریافت پرونده‌ها…" />}
@@ -171,17 +201,18 @@ export function RealCaseWorkspace({
       )}
       {rows.length > 0 && <div className="pro-list-caption" aria-hidden="true"><span>مراجع / شماره تماس</span><span>آخرین ویرایش</span><span>وضعیت</span><span>اقدامات</span></div>}
       <ul className="pro-cases pro-directory-list">
-        {rows.map((r) => (
+        {rows.map((r, index) => (
             <li key={r.id}>
-              <button type="button" className="pro-person pro-directory-identity" onClick={() => setSelected(r.id)}><span className="pro-avatar" aria-hidden="true">{r.display_name.trim().slice(0,1)}</span><span className="pro-person-copy"><strong>{r.display_name}</strong><bdi dir="ltr">{r.phone || '—'}</bdi></span></button>
-              <div className="pro-record-meta"><time dateTime={r.updated_at}>{new Date(r.updated_at).toLocaleDateString('fa-IR')}</time><small>نسخه {r.revision.toLocaleString("fa-IR")}</small></div>
-              <div className="pro-directory-status"><span>{r.archived_at ? 'بایگانی' : 'فعال'}</span></div>
-              <div className="pro-case-row-actions"><button className="pro-open-case" aria-label="بازکردن پرونده" title="بازکردن پرونده" onClick={() => setSelected(r.id)}><span>بازکردن پرونده</span><ChevronLeft size={16} aria-hidden="true" /></button><button className="pro-archive-action" aria-label={r.archived_at?'بازگرداندن پرونده':'بایگانی پرونده'} disabled={busy||!access?.can_write} onClick={()=>void archiveRow(r)}>{r.archived_at?<ArchiveRestore size={16}/>:<Archive size={16}/>}</button></div>
+              <button type="button" className="pro-person pro-directory-identity" onClick={() => setSelected(r.id)}><span className="pro-avatar" data-tone={index % 4} aria-hidden="true">{r.display_name.trim().slice(0,1)}</span><span className="pro-person-copy"><strong>{r.display_name}</strong><bdi dir="ltr">{r.phone?.replace(/[0-9]/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]) || '—'}</bdi></span></button>
+              <div className="pro-record-meta"><time dateTime={r.updated_at}>{new Date(r.updated_at).toLocaleDateString('fa-IR', {day:'numeric', month:'long', year:'numeric', timeZone:'Asia/Tehran'})}</time><small>نسخه {r.revision.toLocaleString("fa-IR")}</small></div>
+              <div className="pro-directory-status"><span className="pro-status-pill">{r.archived_at ? 'بایگانی' : 'فعال'}</span></div>
+              <div className="pro-case-row-actions"><button className="pro-open-case" aria-label="بازکردن پرونده" title="بازکردن پرونده" onClick={() => setSelected(r.id)}><span>پرونده</span><ChevronLeft size={16} aria-hidden="true" /></button><button className="pro-archive-action" aria-label={r.archived_at?'بازگرداندن پرونده':'بایگانی پرونده'} disabled={busy||!access?.can_write} onClick={()=>void archiveRow(r)}>{r.archived_at?<ArchiveRestore size={16}/>:<Archive size={16}/>}</button></div>
             </li>
           ))}
       </ul>
       {(total > 25 || page > 0) && <div className="pro-actions pro-pagination"><button disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>صفحه قبل</button><span>صفحه {(page+1).toLocaleString('fa-IR')} · {total.toLocaleString('fa-IR')} پرونده</span><button disabled={busy||(page+1)*25>=total} onClick={()=>setPage(p=>p+1)}>صفحه بعد</button></div>}
-    </section>
+      </section>
+    </>
   );
 }
 function RealCaseDetail({
@@ -470,20 +501,32 @@ function RealCaseDetail({
   }
   return (
     <section className="pro-panel pro-record-workspace pro-detail" aria-busy={busy}>
-      <div className="pro-toolbar pro-detail-heading">
-        <div className="pro-detail-person"><span className="pro-avatar"><UserRound size={23} /></span><div>
-          <h2>{id ? form.display_name || "پرونده مراجع" : "پرونده جدید"}</h2>
-          <span className="pro-record-state">{id && <small>نسخه {revision.toLocaleString("fa-IR")}</small>}<span className={dirty ? 'is-unsaved' : 'is-saved'}>{dirty ? 'در حال تکمیل اطلاعات' : 'اطلاعات ذخیره شده'}</span></span>
-        </div></div>
-        <button className="pro-back" disabled={busy} onClick={back}>
-          <ArrowRight size={17} /> فهرست مراجعان
-        </button>
+      <div className="pro-detail-top">
+        <h1 className="pro-page-title">{id ? 'پروندهٔ مراجع' : 'پرونده جدید'}</h1>
+        <button className="pro-back" disabled={busy} onClick={back}><ArrowRight size={17} /> فهرست مراجعان</button>
       </div>
-      {id&&!locked&&<div className="pro-module-launcher" aria-label="ابزارهای پرونده">
-        <button className="pro-module-card" disabled={busy} onClick={()=>document.getElementById('pro-plan-builder')?.scrollIntoView({behavior:'smooth',block:'start'})}><span className="pro-module-symbol"><Utensils size={22}/></span><span><strong>تغذیه مراجع</strong><small>{access?.modules?.nutrition?'پیش‌نویس، تدوین و خروجی':'مشاهده سوابق تغذیه'}</small></span><ArrowUpLeft size={18}/></button>
-        <button className="pro-module-card" disabled={busy} onClick={()=>setTrainingOpen(true)} aria-label="برنامه تمرینی مراجع"><span className="pro-module-symbol"><Dumbbell size={22}/></span><span><strong>تمرین مراجع</strong><small>{access?.modules?.training?'جلسات، حرکات و برنامه اختصاصی':'مشاهده سوابق تمرین'}</small></span><ArrowUpLeft size={18}/></button>
-        <button className="pro-module-card" disabled={busy} onClick={()=>setScanOpen(true)} aria-label="تحلیل تصویری بدن و گزارش‌ها"><span className="pro-module-symbol"><ScanLine size={22}/></span><span><strong>گزارش بدن</strong><small>عکس‌ها، ارزیابی و گزارش‌های ثبت‌شده</small></span><ArrowUpLeft size={18}/></button>
+      {id && <div className="pro-detail-banner">
+        <span className="pro-avatar" aria-hidden="true">{form.display_name.trim().slice(0, 1) || <UserRound size={23} />}</span>
+        <div className="pro-detail-identity">
+          <h2>{form.display_name || 'پرونده مراجع'}</h2>
+          <span className="pro-record-state">
+            {form.phone && <bdi dir="ltr">{form.phone}</bdi>}
+            <small>نسخهٔ {revision.toLocaleString('fa-IR')}</small>
+            <span className={dirty ? 'is-unsaved' : 'is-saved'}>{dirty ? 'در حال تکمیل اطلاعات' : 'اطلاعات ذخیره شده'}</span>
+          </span>
+        </div>
+        <span className="pro-status-pill">{archived ? 'بایگانی' : 'فعال'}</span>
       </div>}
+      <div className="pro-detail-shortcuts">
+        <nav className="pro-case-path" aria-label="مسیر آماده‌سازی برنامه">
+          <a href="#pro-intake-editor" className="pro-intake-link">اطلاعات مراجع</a>
+          {id && !locked ? <a href="#pro-plan-builder">تغذیه</a> : <span className="pro-path-inactive">تغذیه</span>}
+          <button type="button" disabled={!id || locked || busy} onClick={() => setTrainingOpen(true)} aria-label="برنامه تمرینی مراجع">تمرین</button>
+          {id && !locked ? <a href="#pro-saved-programs">برنامه‌های ذخیره‌شده</a> : <span className="pro-path-inactive">برنامه‌های ذخیره‌شده</span>}
+        </nav>
+        {id && !locked && <button type="button" disabled={busy} onClick={() => setScanOpen(true)}
+          aria-label="تحلیل تصویری بدن و گزارش‌ها"><ScanLine size={17} aria-hidden="true" />گزارش بدن</button>}
+      </div>
       {id&&authoredOpen&&<PanelModal title="تدوین اختصاصی برنامه غذایی" busy={authoredBusy} onClose={()=>{if(!authoredDirty||window.confirm("تغییرات ثبت‌نشده برنامه غذایی کنار گذاشته شوند؟"))setAuthoredOpen(false);}}><Suspense fallback={<AppLoading label="در حال بازکردن ابزار پرونده…" />}><AuthoredPlanEditor org={org} record={id} revision={revision} kind="nutrition" name={form.display_name} canWrite={Boolean(access?.can_write&&access?.modules?.nutrition)&&!archived&&!dirty&&!stale&&!connectionWarning} onBusy={setAuthoredBusy} onDirty={setAuthoredDirty} onSaved={()=>setAuthoredArchiveVersion(v=>v+1)} intake={form} seed={authoredSeed} onGenerate={async(requestedCount=1)=>{
         if(!id||dirty||stale||connectionWarning||archived||!access?.can_write||!access?.modules?.nutrition)throw new Error('PRO_STALE_REVISION');
         const signature=JSON.stringify([org,id,revision,requestedCount,date,notes,mealSettings]);
@@ -493,11 +536,6 @@ function RealCaseDetail({
       }}/></Suspense></PanelModal>}
       {id&&!locked&&trainingOpen&&<PanelModal title="برنامه تمرینی مراجع" busy={trainingBusy} onClose={()=>{if(!trainingDirty||window.confirm("تغییرات ثبت‌نشده برنامه تمرینی کنار گذاشته شوند؟"))setTrainingOpen(false);}}><Suspense fallback={<AppLoading label="در حال بازکردن ابزار پرونده…" />}><TrainingPanel org={org} record={id} revision={revision} name={form.display_name} canWrite={Boolean(access?.can_write&&access?.modules?.training)&&!archived&&!dirty&&!stale&&!connectionWarning} onBusy={setTrainingBusy} onDirty={setTrainingDirty} onSaved={()=>setAuthoredArchiveVersion(v=>v+1)}/></Suspense></PanelModal>}
       {id&&scanOpen&&<PanelModal title="تحلیل تصویری بدن" busy={scanBusy} onClose={()=>setScanOpen(false)}><Suspense fallback={<AppLoading label="در حال بازکردن ابزار پرونده…" />}><BodyScanPanel org={org} record={id} revision={revision} canWrite={Boolean(access?.can_write)&&!archived&&!dirty&&!stale&&!connectionWarning} onBusy={setScanBusy}/></Suspense></PanelModal>}
-      <nav className="pro-case-path" aria-label="مسیر آماده‌سازی برنامه">
-        <a href="#pro-intake-editor"><span>۱</span>اطلاعات مراجع</a>
-        {id ? <a href="#pro-plan-builder"><span>۲</span>ساخت برنامه</a> : <span className="pro-path-inactive"><span>۲</span>ساخت برنامه</span>}
-        {id ? <a href="#pro-saved-programs"><span>۳</span>برنامه‌ها و خروجی</a> : <span className="pro-path-inactive"><span>۳</span>برنامه‌ها و خروجی</span>}
-      </nav>
       {error && (!generationFailure || locked) && !(previewOpen&&plan) && (
         <p role="alert" className="pro-error">
           {error}

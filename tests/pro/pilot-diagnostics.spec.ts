@@ -13,7 +13,7 @@ test('pilot reports safe timings and distinguishes migration 057 readiness', asy
       json: { error: 'PRO_MENU_COUNT_UNAVAILABLE' },
     });
   });
-  await page.goto('/?pilot=1');
+  await page.goto('/?pilot=1&view=cases');
   await page.getByRole('button', { name: 'بازکردن پرونده', exact: true }).click();
   await page.getByRole('button', { name: 'تولید و پیش‌نمایش برنامه', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: requestId })).toBeVisible();

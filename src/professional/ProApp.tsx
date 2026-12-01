@@ -1,7 +1,9 @@
 import { APP_LOGO_PATH } from '@/constants/brand';
 import { AppLoading } from '@/components/ui/AppLoading';
-import {StudioOverview,type ProView} from './StudioOverview';
+import type { ProView } from './StudioOverview';
+import { createPortal } from 'react-dom';
 import './studio-shell.css';
+import './studio-parity.css';
 import {track} from '../member/analytics';
 import {ProOnboarding} from './ProOnboarding';
 import { SpecialistProfileForm } from './SpecialistProfileForm';
@@ -10,9 +12,9 @@ import type { SpecialistProfile } from './specialistProfile';
 import {paymentRequest} from '../lib/payments';
 import { ProSubscription } from "./ProSubscription";
 import { PanelSelect } from "@/components/ui/PanelSelect";
-import { ChevronLeft, FolderHeart, LifeBuoy, LogOut, LayoutDashboard, CreditCard, Settings } from "lucide-react";
+import { Building2, ChevronLeft, FolderHeart, LifeBuoy, LogOut, LayoutDashboard, CreditCard, Settings } from "lucide-react";
 import { ProServiceCheck } from './ProServiceCheck';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { PhoneAuth } from "@/components/PhoneAuth";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -29,18 +31,30 @@ const navigation = [
   {id:'settings',label:'حساب و تنظیمات',short:'تنظیمات',icon:Settings},
 ] as const;
 export function ProApp() {
-  const [view,setView]=useState<ProView>('cases');
+  const [view, setView] = useState<ProView>(() =>
+    new URLSearchParams(location.search).get('view') === 'cases' ? 'cases' : 'overview',
+  );
+  const [caseTarget, setCaseTarget] = useState<string | null>(null);
+  const desktopPicker = useRef<HTMLDivElement>(null);
+  const mobilePicker = useRef<HTMLDivElement>(null);
   const [caseVisit,setCaseVisit]=useState(0);
   const unsaved=useRef(false);
-  function navigate(next:ProView){
+  function navigate(next: ProView, target: string | null = null) {
     if(next==='cases'||next==='training'||next==='nutrition'||next==='history'){
       if(unsaved.current&&!window.confirm('تغییرات ثبت‌نشده کنار گذاشته شوند و فهرست همهٔ مراجعان باز شود؟')){setView('cases');return;}
-      unsaved.current=false;setCaseVisit(n=>n+1);
+      unsaved.current=false;setCaseTarget(target);setCaseVisit(n=>n+1);
     }
     setView(next);
+    window.scrollTo(0, 0);
   }
   const activeSection = view === 'training' || view === 'nutrition' || view === 'history' ? 'cases' : view;
   const sectionLabel = navigation.find(item => item.id === activeSection)?.label;
+  const wordmark = (
+    <>
+      <img src={APP_LOGO_PATH} width="39" height="42" alt="" />
+      <span><strong>به‌تن پرو</strong><small dir="ltr">BEHTAN PRO</small></span>
+    </>
+  );
   const markDirty=useCallback((dirty:boolean)=>{unsaved.current=dirty;},[]);
   const { user, loading, signOut } = useAuth();
   const authenticatedUserId = user?.id;
@@ -60,13 +74,10 @@ export function ProApp() {
     );
   if (!user) return <PhoneAuth />;
   return (
-    <div className="pro-app pro-shell" dir="rtl">
+    <div className="pro-app pro-shell pro-reference" dir="rtl">
       <a className="pro-skip" href="#pro-workspace">رفتن به فضای کاری</a>
       <aside className="pro-sidebar" aria-label="راهنمای پنل">
-        <a href="#pro-workspace" className="pro-wordmark" aria-label="به‌تن حرفه‌ای، فضای کاری">
-          <img src={APP_LOGO_PATH} width="36" height="44" alt="" />
-          <span><strong>به‌تن پرو</strong><small dir="ltr">BEHTAN PRO</small></span>
-        </a>
+        <button type="button" className="pro-wordmark" aria-label="به‌تن پرو، نمای کلی" onClick={() => navigate('overview')}>{wordmark}</button>
         <div className="pro-sidebar-section">فضای کاری متخصص</div>
         <nav aria-label="ناوبری اصلی">
           {navigation.map(({id,label,icon:Icon})=><button key={id} type="button" className="pro-nav-link" aria-current={activeSection===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19} aria-hidden="true"/>{label}{activeSection===id&&<ChevronLeft className="pro-nav-arrow" size={15} aria-hidden="true"/>}</button>)}
@@ -74,23 +85,36 @@ export function ProApp() {
         <nav className="pro-sidebar-help" aria-label="پشتیبانی">
           <a href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer" className="pro-nav-link"><LifeBuoy size={20} />راهنمای استفاده</a>
         </nav>
+        <div ref={desktopPicker} className="pro-picker-desktop" />
       </aside>
       <div className="pro-content">
-        <header className="pro-header">
-          <div className="pro-brand"><span className="pro-mobile-logo"><img src={APP_LOGO_PATH} alt="" /></span><strong>به‌تن پرو</strong><ChevronLeft className="pro-header-divider" size={15} aria-hidden="true"/><span className="pro-header-caption">{sectionLabel}</span></div>
+        <div className="pro-reference-topbar"><header className="pro-header">
+          <div className="pro-brand"><span>به‌تن پرو</span><ChevronLeft size={15} aria-hidden="true"/><strong>{sectionLabel}</strong></div>
+          <button type="button" className="pro-wordmark pro-mobile-wordmark" aria-label="به‌تن پرو، نمای کلی" onClick={() => navigate('overview')}>{wordmark}</button>
           <div className="pro-actions">
             <a className="pro-help-link" href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer" aria-label="راهنمای استفاده"><LifeBuoy size={18} /></a>
+            <div ref={mobilePicker} className="pro-picker-mobile" />
             <ThemeToggle className="pro-theme" />
             <button className="pro-signout" aria-label="خروج" onClick={() => {if(!unsaved.current||window.confirm("تغییرات ثبت‌نشده دارید. از حساب خارج شوید؟"))void signOut();}}><LogOut size={17} /><span>خروج</span></button>
           </div>
-        </header>
+        </header></div>
         <nav className="studio-mobile-nav" aria-label="ناوبری پنل در موبایل">{navigation.map(({id,label,icon:Icon,...item})=><button type="button" key={id} aria-label={label} aria-current={activeSection===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19} aria-hidden="true"/>{'short' in item ? item.short : label}</button>)}</nav>
-        <Workspace key={user.id} userId={user.id} phone={user.phone||''} view={view} caseVisit={caseVisit} navigate={navigate} onDirty={markDirty}/>
+        <Workspace key={user.id} userId={user.id} phone={user.phone||''} view={view} caseVisit={caseVisit} navigate={navigate} onDirty={markDirty} caseTarget={caseTarget} desktopPicker={desktopPicker} mobilePicker={mobilePicker}/>
       </div>
     </div>
   );
 }
-function Workspace({userId,phone,view,caseVisit,navigate,onDirty}:{userId:string;phone:string;view:ProView;caseVisit:number;navigate:(view:ProView)=>void;onDirty:(dirty:boolean)=>void}) {
+function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarget, desktopPicker, mobilePicker }: {
+  userId: string;
+  phone: string;
+  view: ProView;
+  caseVisit: number;
+  navigate: (view: ProView, target?: string) => void;
+  onDirty: (dirty: boolean) => void;
+  caseTarget: string | null;
+  desktopPicker: RefObject<HTMLDivElement | null>;
+  mobilePicker: RefObject<HTMLDivElement | null>;
+}) {
   const [profile, setProfile] = useState<SpecialistProfile | null>(null);
   const [profileNotice, setProfileNotice] = useState('');
   const unsaved=useRef(false);
@@ -199,18 +223,26 @@ function Workspace({userId,phone,view,caseVisit,navigate,onDirty}:{userId:string
         m.user_id === userId &&
         m.status === "active",
     )?.roles || [];
-  const directoryView = view === 'cases' || view === 'training' || view === 'nutrition' || view === 'history';
+  const caseView = view !== 'subscription' && view !== 'settings';
+  const workspacePicker = (
+    <div className="pro-reference-picker">
+      <Building2 size={20} aria-hidden="true" />
+      <PanelSelect aria-label="فضای کاری" minMenuWidth={180} value={selected} onChange={(event) => {
+        if (!unsaved.current || window.confirm("تغییرات ثبت‌نشده کنار گذاشته و فضای کاری عوض شود؟")) {
+          setSelected(event.target.value);
+        }
+      }} disabled={busy}>
+        {orgs.map((org) => (
+          <option key={org.id} value={org.id}>{org.name === "کلینیک آزمایشی" ? "فضای کاری به‌تن" : org.name}</option>
+        ))}
+      </PanelSelect>
+    </div>
+  );
   return (
     <main id="pro-workspace" tabIndex={-1}>
-      <section className={`pro-intro pro-workspace-heading${directoryView && orgs.length > 0 ? ' pro-workspace-heading--compact' : ''}`}>
-        <h1 className={orgs.length > 0 && view !== 'overview' ? 'sr-only' : undefined}>{view === 'overview' ? 'نمای کلی' : directoryView && orgs.length > 0 ? 'مراجعان' : 'فضای کاری به‌تن پرو'}</h1>
-        {orgs.length > 0 && <label className="pro-select pro-workspace-picker">
-          <span>فضای کاری</span>
-          <PanelSelect aria-label="فضای کاری" value={selected} onChange={(e) => {if(!unsaved.current||window.confirm("تغییرات ثبت‌نشده کنار گذاشته و فضای کاری عوض شود؟"))setSelected(e.target.value);}} disabled={busy}>
-            {orgs.map((o) => <option key={o.id} value={o.id}>{o.name === "کلینیک آزمایشی" ? "فضای کاری به‌تن" : o.name}</option>)}
-          </PanelSelect>
-        </label>}
-      </section>
+      {orgs.length > 0 && desktopPicker.current && createPortal(workspacePicker, desktopPicker.current)}
+      {orgs.length > 0 && mobilePicker.current && createPortal(workspacePicker, mobilePicker.current)}
+      {orgs.length === 0 && <h1 className="pro-page-title">فضای کاری به‌تن پرو</h1>}
       {error && (
         <p className="pro-error" role="alert">
           {error}<button disabled={busy} onClick={()=>void load()}>تلاش مجدد</button>
@@ -227,22 +259,22 @@ function Workspace({userId,phone,view,caseVisit,navigate,onDirty}:{userId:string
       )}
       {orgs.length > 0 && (
         <>
-          {view==='overview'&&<StudioOverview key={selected} org={selected} navigate={navigate}/>}
-          <div hidden={!['cases','training','nutrition','history'].includes(view)}><Suspense fallback={<AppLoading label="در حال بازکردن پرونده‌ها…" />}><RealCaseWorkspace key={selected+':'+caseVisit} org={selected} roles={roles} view={view} onDirty={markDirty}/></Suspense></div>
+          <div hidden={!caseView}>
+            <Suspense fallback={<AppLoading label="در حال بازکردن فضای کاری…" />}>
+              <RealCaseWorkspace key={selected + ':' + caseVisit} org={selected} roles={roles} view={view}
+                onDirty={markDirty} navigate={navigate} initialCase={caseTarget} />
+            </Suspense>
+          </div>
           {view==='subscription'&&<section className="studio-subscription"><h2>اشتراک و ظرفیت</h2><ProSubscription key={selected} org={selected}/><details><summary>انتخاب یا ارتقای اشتراک</summary><ProOnboarding existing profile={profile} onComplete={()=>void load()}/></details></section>}
           {view==='settings'&&<section className="pro-panel studio-settings"><h2>حساب و تنظیمات</h2><dl><div><dt>فضای کاری</dt><dd>{orgs.find(o=>o.id===selected)?.name}</dd></div><div><dt>شماره حساب</dt><dd dir="ltr">{phone||'ثبت نشده'}</dd></div><div><dt>نقش شما</dt><dd>{roles.map(r=>({owner:'مالک',practitioner:'کارشناس',assistant:'دستیار'}[r])).join('، ')}</dd></div><div><dt>منطقه زمانی</dt><dd>تهران</dd></div></dl><div className="studio-row"><span>ظاهر روشن / تیره</span><ThemeToggle/></div><details><summary>ویرایش مشخصات حرفه‌ای و اطلاعات PDF</summary><SpecialistProfileForm key={JSON.stringify(profile)} initial={profile} editing onSaved={saved=>{setProfile(saved);setProfileNotice("مشخصات حرفه‌ای ذخیره شد.");}} /></details>{profileNotice&&<p role="status" className="pro-success">{profileNotice}</p>}<a className="pro-nav-link" href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer"><LifeBuoy size={18}/>راهنمای استفاده</a></section>}
 
         </>
       )}
-      <section id="pro-support" className="pro-support">
-        <div className="pro-support-heading"><LifeBuoy size={19} /><h2>کنار شما، در هر مرحله</h2></div>
-        <div className="pro-help-grid">
-          <p><b>۱. پرونده را کامل کنید</b><span>مشخصات، هدف و ترجیحات مراجع را ثبت و ذخیره کنید.</span></p>
-          <p><b>۲. برنامه را بسازید</b><span>تعداد منوها و تاریخ را انتخاب و نتیجه را بررسی کنید.</span></p>
-          <p><b>۳. آمادهٔ ارائه</b><span>برنامه را ذخیره و نسخه PDF را از پنجره چاپ دریافت کنید.</span></p>
-        </div>
-        <details className="pro-service-details"><summary>بررسی فنی سرویس ساخت برنامه</summary><ProServiceCheck /></details>
-      </section>
+      {(view === 'settings' || new URLSearchParams(location.search).get('pilot') === '1') && (
+        <section id="pro-support" className="pro-support">
+          <details className="pro-service-details"><summary>بررسی فنی سرویس ساخت برنامه</summary><ProServiceCheck /></details>
+        </section>
+      )}
     </main>
   );
 }

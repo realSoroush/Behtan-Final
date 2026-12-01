@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { setup } from "./real-fixture";
 test("invited owner creates workspace", async ({ page }) => {
   await setup(page, { emptyOrg: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "ساخت فضای کاری", exact: true })
     .click();
@@ -12,7 +12,7 @@ test("invited owner creates workspace", async ({ page }) => {
 });
 test("new account sees self-service onboarding without workspace data", async ({ page }) => {
   await setup(page, { allowed: false });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await expect(
     page.getByRole("heading", { name: "فضای کاری خودت را بساز", exact: true }),
   ).toBeVisible();
@@ -22,7 +22,7 @@ test("new account sees self-service onboarding without workspace data", async ({
 });
 test("assistant cannot open nutritional intake", async ({ page }) => {
   await setup(page, { role: "assistant" });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await expect(
     page.getByText(
       "دسترسی ساخت و مشاهده برنامه برای نقش مالک یا کارشناس فضای کاری فعال است.",
@@ -37,7 +37,7 @@ test("revocation clears displayed client details on focus", async ({
   page,
 }) => {
   const s = await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -56,7 +56,7 @@ test("revocation clears displayed client details on focus", async ({
 });
 test("mobile and desktop have no horizontal overflow", async ({ page }) => {
   await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();

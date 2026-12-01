@@ -32,11 +32,14 @@ test("authored nutrition can be saved, exported, cloned and retried without dupl
     }
     return r.fulfill({ json: b.p_key });
   });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
-  await expect(page.locator(".pro-module-card")).toHaveCount(3);
+  const shortcuts = page.getByRole("navigation", { name: "مسیر آماده‌سازی برنامه" });
+  await expect(shortcuts.getByRole("link", { name: "تغذیه", exact: true })).toBeVisible();
+  await expect(shortcuts.getByRole("button", { name: "برنامه تمرینی مراجع" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "تحلیل تصویری بدن و گزارش‌ها" })).toBeVisible();
   await page
     .getByRole("button", { name: "تدوین اختصاصی تغذیه و سوابق" })
     .click();
@@ -95,7 +98,7 @@ test("training-only subscription disables nutrition generation but keeps shared 
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
