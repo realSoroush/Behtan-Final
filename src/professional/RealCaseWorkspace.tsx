@@ -116,10 +116,13 @@ export function RealCaseWorkspace({
   return (
     <section className="pro-panel pro-record-workspace pro-directory">
       <div className="pro-toolbar pro-directory-heading">
-        <div><p className="pro-section-kicker">{view === "training" ? "انتخاب مراجع برای برنامه تمرینی" : view === "nutrition" ? "انتخاب مراجع برای برنامه غذایی" : view === "history" ? "انتخاب مراجع برای مشاهده سوابق" : "مراجعان شما"}</p><h2>هر پرونده، یک مسیر تازه.</h2></div>
+        <div>
+          <h2>{view === "training" ? "انتخاب مراجع برای برنامه تمرینی" : view === "nutrition" ? "انتخاب مراجع برای برنامه غذایی" : view === "history" ? "انتخاب مراجع برای مشاهده سوابق" : "مراجعان"}</h2>
+          <p>پرونده‌ها و برنامه‌های مراجعان فضای کاری</p>
+        </div>
         <div className="pro-actions">
-          <button disabled={busy} onClick={() => void load()}>
-            <RefreshCw size={16} className={busy ? "pro-spin" : ""} /> دریافت مجدد
+          <button className="pro-directory-refresh" aria-label="دریافت مجدد" title="دریافت مجدد" disabled={busy} onClick={() => void load()}>
+            <RefreshCw size={17} aria-hidden="true" className={busy ? "pro-spin" : ""} />
           </button>
           <button className="pro-primary" disabled={busy||!access?.can_write||(access.case_limit!==null&&access.case_count>=access.case_limit)} onClick={() => setSelected("new")}>
             <Plus size={18} /> پرونده جدید
@@ -131,11 +134,32 @@ export function RealCaseWorkspace({
         <div><span className={'pro-license-dot '+(!access.can_write?'is-paused':'')} /><span><small>وضعیت دسترسی</small><strong className="pro-stat-caption">{access.can_write ? 'آمادهٔ ساخت برنامه' : 'مشاهدهٔ سوابق'}<em>{access.expires_at ? 'تا '+new Date(access.expires_at).toLocaleDateString('fa-IR') : 'فضای کاری فعال'}</em></strong></span></div>
       </div>}
       {access && !access.can_write && <p className="pro-muted">ساخت و ویرایش فعلاً غیرفعال است؛ همه سوابق و PDFها در دسترس‌اند. برای ادامه، از «اشتراک و ظرفیت» درخواست تمدید ثبت کنید.</p>}
-      <div className="pro-directory-filter"><button aria-pressed={!archivedOnly} onClick={()=>{setArchivedOnly(false);setPage(0);}}>پرونده‌های فعال</button><button aria-pressed={archivedOnly} onClick={()=>{setArchivedOnly(true);setPage(0);}}><Archive size={16}/>بایگانی</button></div>
-      <form className="pro-search-bar" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(normalizeCaseSearch(search));}}>
-        <label><span className="sr-only">جست‌وجوی نام یا شماره</span><Search size={19} aria-hidden="true" /><input placeholder="نام یا شماره تماس مراجع…" aria-label="جست‌وجوی پرونده" type="search" value={search} onChange={e=>setSearch(e.target.value)} maxLength={100}/></label>
-        <button disabled={busy}>جستجو</button>{(query||search)&&<button type="button"disabled={busy}onClick={()=>{setSearch('');setQuery('');setPage(0);}}>نمایش همه مراجعان</button>}<span className="pro-result-count">{total.toLocaleString("fa-IR")} نتیجه</span>
-      </form>
+      <div className="pro-directory-controls">
+        <form className="pro-search-bar" onSubmit={(event) => {
+          event.preventDefault();
+          setPage(0);
+          setQuery(normalizeCaseSearch(search));
+        }}>
+          <label>
+            <span className="sr-only">جست‌وجوی نام یا شماره</span>
+            <Search size={19} aria-hidden="true" />
+            <input placeholder="نام یا شماره تماس مراجع…" aria-label="جست‌وجوی پرونده" type="search" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} />
+          </label>
+          <button type="submit" disabled={busy}>جستجو</button>
+          {(query || search) && <button type="button" disabled={busy} onClick={() => {
+            setSearch('');
+            setQuery('');
+            setPage(0);
+          }}>نمایش همه مراجعان</button>}
+        </form>
+        <div className="pro-directory-filter" role="group" aria-label="وضعیت پرونده">
+          <button type="button" aria-pressed={!archivedOnly} onClick={() => { setArchivedOnly(false); setPage(0); }}>پرونده‌های فعال</button>
+          <button type="button" aria-pressed={archivedOnly} onClick={() => { setArchivedOnly(true); setPage(0); }}><Archive size={16} aria-hidden="true" />بایگانی</button>
+        </div>
+      </div>
+      <div className="pro-directory-list-info">
+        {!busy && !error && <span className="pro-result-count" role="status">{total.toLocaleString("fa-IR")} {query ? 'نتیجه' : 'پرونده'}</span>}
+      </div>
       {error && (
         <p role="alert" className="pro-error">
           {error}
@@ -143,19 +167,20 @@ export function RealCaseWorkspace({
       )}
       {busy && <AppLoading label="در حال دریافت پرونده‌ها…" />}
       {!busy && !error && !rows.length && (
-        <div className="pro-empty pro-directory-empty"><span className="pro-empty-icon"><FolderHeart size={30} /></span><h3>{query ? 'پرونده‌ای پیدا نشد' : 'اولین همراهی از اینجا شروع می‌شود.'}</h3><p>{query ? 'نام یا شماره را دوباره بررسی کنید.' : 'برای شروع، اولین مراجع را با «پرونده جدید» ثبت کنید.'}</p></div>
+        <div className="pro-empty pro-directory-empty"><span className="pro-empty-icon"><FolderHeart size={30} /></span><h3>{query ? 'پرونده‌ای پیدا نشد' : archivedOnly ? 'بایگانی خالی است' : 'پروندهٔ فعالی وجود ندارد'}</h3><p>{query ? 'نام یا شماره را دوباره بررسی کنید.' : archivedOnly ? 'پرونده‌های بایگانی‌شده اینجا نمایش داده می‌شوند.' : 'برای شروع، اولین مراجع را با «پرونده جدید» ثبت کنید.'}</p></div>
       )}
-      <div className="pro-list-caption"><span>مراجع / شماره تماس</span><span>آخرین ویرایش</span><span>پرونده</span></div>
+      {rows.length > 0 && <div className="pro-list-caption" aria-hidden="true"><span>مراجع / شماره تماس</span><span>آخرین ویرایش</span><span>وضعیت</span><span>اقدامات</span></div>}
       <ul className="pro-cases pro-directory-list">
         {rows.map((r) => (
             <li key={r.id}>
-              <div className="pro-person"><span className="pro-avatar" aria-hidden="true">{r.display_name.trim().slice(0,1)}</span><div><strong>{r.display_name}</strong><span dir="ltr">{r.phone || '—'}</span></div></div>
-              <div className="pro-record-meta"><time>{new Date(r.updated_at).toLocaleDateString('fa-IR')}</time><small>نسخه {r.revision.toLocaleString("fa-IR")}</small></div>
-              <div className="pro-case-row-actions"><button className="pro-open-case" onClick={() => setSelected(r.id)}>بازکردن پرونده<ChevronLeft size={16} /></button><button className="pro-archive-action" aria-label={r.archived_at?'بازگرداندن پرونده':'بایگانی پرونده'} disabled={busy||!access?.can_write} onClick={()=>void archiveRow(r)}>{r.archived_at?<ArchiveRestore size={16}/>:<Archive size={16}/>}</button></div>
+              <button type="button" className="pro-person pro-directory-identity" onClick={() => setSelected(r.id)}><span className="pro-avatar" aria-hidden="true">{r.display_name.trim().slice(0,1)}</span><span className="pro-person-copy"><strong>{r.display_name}</strong><bdi dir="ltr">{r.phone || '—'}</bdi></span></button>
+              <div className="pro-record-meta"><time dateTime={r.updated_at}>{new Date(r.updated_at).toLocaleDateString('fa-IR')}</time><small>نسخه {r.revision.toLocaleString("fa-IR")}</small></div>
+              <div className="pro-directory-status"><span>{r.archived_at ? 'بایگانی' : 'فعال'}</span></div>
+              <div className="pro-case-row-actions"><button className="pro-open-case" aria-label="بازکردن پرونده" title="بازکردن پرونده" onClick={() => setSelected(r.id)}><span>بازکردن پرونده</span><ChevronLeft size={16} aria-hidden="true" /></button><button className="pro-archive-action" aria-label={r.archived_at?'بازگرداندن پرونده':'بایگانی پرونده'} disabled={busy||!access?.can_write} onClick={()=>void archiveRow(r)}>{r.archived_at?<ArchiveRestore size={16}/>:<Archive size={16}/>}</button></div>
             </li>
           ))}
       </ul>
-      <div className="pro-actions pro-pagination"><button disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>صفحه قبل</button><span>صفحه {(page+1).toLocaleString('fa-IR')} · {total.toLocaleString('fa-IR')} پرونده</span><button disabled={busy||(page+1)*25>=total} onClick={()=>setPage(p=>p+1)}>صفحه بعد</button></div>
+      {(total > 25 || page > 0) && <div className="pro-actions pro-pagination"><button disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>صفحه قبل</button><span>صفحه {(page+1).toLocaleString('fa-IR')} · {total.toLocaleString('fa-IR')} پرونده</span><button disabled={busy||(page+1)*25>=total} onClick={()=>setPage(p=>p+1)}>صفحه بعد</button></div>}
     </section>
   );
 }
