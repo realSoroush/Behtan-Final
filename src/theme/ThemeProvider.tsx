@@ -10,11 +10,16 @@ function getSystemTheme(): ThemeMode {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+function getDefaultTheme(): ThemeMode | undefined {
+  const theme = document.documentElement.dataset.defaultTheme;
+  if (theme === 'light' || theme === 'dark') return theme;
+}
+
 function getInitialTheme(): ThemeMode {
   if (typeof window === 'undefined') return 'light';
   const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
   if (saved === 'light' || saved === 'dark') return saved;
-  return getSystemTheme();
+  return getDefaultTheme() ?? getSystemTheme();
 }
 
 function applyThemeToDocument(theme: ThemeMode) {
@@ -35,9 +40,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyThemeToDocument(theme);
   }, [theme]);
 
-  // Follow OS changes only until the user explicitly picks a theme.
+  // Follow OS changes when neither the app nor the user specifies a theme.
   useEffect(() => {
-    if (window.localStorage.getItem(THEME_STORAGE_KEY)) return;
+    if (getDefaultTheme() || window.localStorage.getItem(THEME_STORAGE_KEY)) return;
 
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = (event: MediaQueryListEvent) => {

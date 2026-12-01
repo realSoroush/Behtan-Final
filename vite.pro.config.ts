@@ -30,6 +30,7 @@ export default defineConfig({
         handler: (html) =>
           html
             .replace("/src/main.tsx", "/src/professional/main.tsx")
+            .replace('<html lang="fa" dir="rtl">', '<html lang="fa" dir="rtl" data-default-theme="light">')
             .replace(
               "<head>",
               '<head><meta name="robots" content="noindex,nofollow"/>',

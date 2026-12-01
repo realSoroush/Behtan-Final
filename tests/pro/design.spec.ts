@@ -24,6 +24,20 @@ test('empty search offers a working route back to the directory',async({page})=>
  await expect(page.getByLabel('جست‌وجوی پرونده')).toHaveValue('');
 });
 
+test('Pro defaults to light and keeps an explicitly selected dark theme', async ({page}) => {
+  await page.emulateMedia({colorScheme:'dark'});
+  await setup(page, {existing:true});
+  await page.goto('/');
+  await expect(page.getByRole('button', {name:'تغییر به تم تیره',exact:true})).toBeVisible();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
+
+  await page.getByRole('button', {name:'تغییر به تم تیره',exact:true}).click();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await page.reload();
+  await expect(page.getByRole('button', {name:'تغییر به تم روشن',exact:true})).toBeVisible();
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+});
+
 for(const theme of ['light','dark'])test(`${theme} workspace and intake fit the viewport`,async({page},info)=>{
  await setup(page,{existing:true});
  await page.addInitScript(t=>localStorage.setItem('behtan-theme',t),theme);

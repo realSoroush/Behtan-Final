@@ -10,7 +10,7 @@ import type { SpecialistProfile } from './specialistProfile';
 import {paymentRequest} from '../lib/payments';
 import { ProSubscription } from "./ProSubscription";
 import { PanelSelect } from "@/components/ui/PanelSelect";
-import { ArrowUpLeft, FolderHeart, LifeBuoy, LogOut, ShieldCheck, Sparkles, LayoutDashboard, CreditCard, Settings } from "lucide-react";
+import { ChevronLeft, FolderHeart, LifeBuoy, LogOut, LayoutDashboard, CreditCard, Settings } from "lucide-react";
 import { ProServiceCheck } from './ProServiceCheck';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,20 +25,22 @@ import {
 const RealCaseWorkspace = lazy(() => import("./RealCaseWorkspace").then(m => ({ default: m.RealCaseWorkspace })));
 const navigation = [
   {id:'overview',label:'نمای کلی',icon:LayoutDashboard},{id:'cases',label:'مراجعان',icon:FolderHeart},
-  {id:'subscription',label:'اشتراک و ظرفیت',icon:CreditCard},
-  {id:'settings',label:'حساب و تنظیمات',icon:Settings},
+  {id:'subscription',label:'اشتراک و ظرفیت',short:'اشتراک',icon:CreditCard},
+  {id:'settings',label:'حساب و تنظیمات',short:'تنظیمات',icon:Settings},
 ] as const;
 export function ProApp() {
   const [view,setView]=useState<ProView>('cases');
   const [caseVisit,setCaseVisit]=useState(0);
   const unsaved=useRef(false);
   function navigate(next:ProView){
-    if(next==='cases'){
+    if(next==='cases'||next==='training'||next==='nutrition'||next==='history'){
       if(unsaved.current&&!window.confirm('تغییرات ثبت‌نشده کنار گذاشته شوند و فهرست همهٔ مراجعان باز شود؟')){setView('cases');return;}
       unsaved.current=false;setCaseVisit(n=>n+1);
     }
     setView(next);
   }
+  const activeSection = view === 'training' || view === 'nutrition' || view === 'history' ? 'cases' : view;
+  const sectionLabel = navigation.find(item => item.id === activeSection)?.label;
   const markDirty=useCallback((dirty:boolean)=>{unsaved.current=dirty;},[]);
   const { user, loading, signOut } = useAuth();
   const authenticatedUserId = user?.id;
@@ -63,30 +65,26 @@ export function ProApp() {
       <aside className="pro-sidebar" aria-label="راهنمای پنل">
         <a href="#pro-workspace" className="pro-wordmark" aria-label="به‌تن حرفه‌ای، فضای کاری">
           <img src={APP_LOGO_PATH} width="36" height="44" alt="" />
-          <span><strong>به‌تن</strong><small>PROFESSIONAL</small></span>
+          <span><strong>به‌تن پرو</strong><small dir="ltr">BEHTAN PRO</small></span>
         </a>
-        <div className="pro-sidebar-section">پنل برنامه‌دهی</div>
+        <div className="pro-sidebar-section">فضای کاری متخصص</div>
         <nav aria-label="ناوبری اصلی">
-          {navigation.map(({id,label,icon:Icon})=><button key={id} type="button" className="pro-nav-link" aria-current={view===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19}/>{label}{view===id&&<ArrowUpLeft size={15}/>}</button>)}
+          {navigation.map(({id,label,icon:Icon})=><button key={id} type="button" className="pro-nav-link" aria-current={activeSection===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19} aria-hidden="true"/>{label}{activeSection===id&&<ChevronLeft className="pro-nav-arrow" size={15} aria-hidden="true"/>}</button>)}
+        </nav>
+        <nav className="pro-sidebar-help" aria-label="پشتیبانی">
           <a href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer" className="pro-nav-link"><LifeBuoy size={20} />راهنمای استفاده</a>
         </nav>
-        <div className="pro-sidebar-note">
-          <Sparkles size={22} />
-          <strong>تمرکز روی مراجع،<br />جزئیات با به‌تن.</strong>
-          <p>از اولین گفت‌وگو تا برنامه‌ای آمادهٔ ارائه.</p>
-        </div>
-        <div className="pro-sidebar-footer"><ShieldCheck size={16} /><span>فضای اختصاصی شما</span></div>
       </aside>
       <div className="pro-content">
         <header className="pro-header">
-          <div className="pro-brand"><span className="pro-mobile-logo"><img src={APP_LOGO_PATH} alt="" /></span><strong>به‌تن حرفه‌ای</strong><span className="pro-header-divider">/</span><span className="pro-header-caption">پنل برنامه‌دهی</span></div>
+          <div className="pro-brand"><span className="pro-mobile-logo"><img src={APP_LOGO_PATH} alt="" /></span><strong>به‌تن پرو</strong><ChevronLeft className="pro-header-divider" size={15} aria-hidden="true"/><span className="pro-header-caption">{sectionLabel}</span></div>
           <div className="pro-actions">
             <a className="pro-help-link" href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer" aria-label="راهنمای استفاده"><LifeBuoy size={18} /></a>
             <ThemeToggle className="pro-theme" />
             <button className="pro-signout" aria-label="خروج" onClick={() => {if(!unsaved.current||window.confirm("تغییرات ثبت‌نشده دارید. از حساب خارج شوید؟"))void signOut();}}><LogOut size={17} /><span>خروج</span></button>
           </div>
         </header>
-        <nav className="studio-mobile-nav" aria-label="ناوبری پنل در موبایل">{navigation.map(({id,label,icon:Icon})=><button type="button" key={id} aria-current={view===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={17}/>{label}</button>)}</nav>
+        <nav className="studio-mobile-nav" aria-label="ناوبری پنل در موبایل">{navigation.map(({id,label,icon:Icon,...item})=><button type="button" key={id} aria-label={label} aria-current={activeSection===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19} aria-hidden="true"/>{'short' in item ? item.short : label}</button>)}</nav>
         <Workspace key={user.id} userId={user.id} phone={user.phone||''} view={view} caseVisit={caseVisit} navigate={navigate} onDirty={markDirty}/>
       </div>
     </div>
@@ -201,14 +199,11 @@ function Workspace({userId,phone,view,caseVisit,navigate,onDirty}:{userId:string
         m.user_id === userId &&
         m.status === "active",
     )?.roles || [];
+  const directoryView = view === 'cases' || view === 'training' || view === 'nutrition' || view === 'history';
   return (
     <main id="pro-workspace" tabIndex={-1}>
-      <section className="pro-intro">
-        <div>
-          <p className="pro-eyebrow"><span /> فضای کاری حرفه‌ای شما</p>
-          <h1>برنامه‌ریزی بهتر،<br className="pro-mobile-break" /> همراهی نزدیک‌تر.</h1>
-          <p>پرونده مراجع را کامل کنید؛ برنامه تخصصی را آماده و ارائه کنید.</p>
-        </div>
+      <section className={`pro-intro pro-workspace-heading${directoryView && orgs.length > 0 ? ' pro-workspace-heading--compact' : ''}`}>
+        <h1 className={orgs.length > 0 && view !== 'overview' ? 'sr-only' : undefined}>{view === 'overview' ? 'نمای کلی' : directoryView && orgs.length > 0 ? 'مراجعان' : 'فضای کاری به‌تن پرو'}</h1>
         {orgs.length > 0 && <label className="pro-select pro-workspace-picker">
           <span>فضای کاری</span>
           <PanelSelect aria-label="فضای کاری" value={selected} onChange={(e) => {if(!unsaved.current||window.confirm("تغییرات ثبت‌نشده کنار گذاشته و فضای کاری عوض شود؟"))setSelected(e.target.value);}} disabled={busy}>
