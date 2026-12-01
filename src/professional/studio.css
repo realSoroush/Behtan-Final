@@ -73,7 +73,11 @@
   border-color: var(--pro-green);
   font-weight: 700;
 }
-.studio-nutrition-editor .studio-title-row > button:hover:enabled { filter: brightness(.92); }
+.studio-nutrition-editor .studio-title-row > button:hover:enabled {
+  background: var(--pro-green);
+  border-color: var(--pro-green);
+  filter: brightness(.92);
+}
 .studio-nutrition-editor .studio-nutrition-total {
   padding: 16px;
   border-color: var(--studio-line);
