@@ -86,7 +86,11 @@ jobs:
       - run: npm run build && npm run build:admin && VITE_PRO_SANDBOX_ENABLED=true npm run build:pro
       - name: Check Pro and admin initial JavaScript budgets
         run: node scripts/pro-bundle-budget.test.mjs
-      - run: npx playwright install --with-deps chromium
+      - name: Configure Playwright to use the runner's Chrome
+        run: |
+          browser="$(command -v google-chrome)"
+          "$browser" --version
+          printf 'PRO_BROWSER_EXECUTABLE=%s\n' "$browser" >> "$GITHUB_ENV"
       - name: Real PostgreSQL/PostgREST multi-context intake checks
         env:
           PRO_TEST_DATABASE_URL: postgres://postgres:synthetic-ci-only@localhost:5432/behtan_pro_test
