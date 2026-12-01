@@ -90,7 +90,7 @@ async function arrange(
       });
     }
   });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();

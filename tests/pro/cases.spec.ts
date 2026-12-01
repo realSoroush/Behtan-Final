@@ -5,7 +5,7 @@ test("create actual record, save, generate menus, save plan and print Persian PD
   page,
 }, info) => {
   const state = await setup(page);
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await fillNew(page);
   await page
     .getByRole("button", { name: "ذخیره اطلاعات پرونده", exact: true })
@@ -68,7 +68,7 @@ test("new record starts without mock identity or measurements", async ({
   page,
 }) => {
   await setup(page);
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page.getByRole("button", { name: "پرونده جدید", exact: true }).click();
   await expect(
     page.getByRole("textbox", { name: "نام مراجع", exact: true }),
@@ -87,7 +87,7 @@ test("lost response retries same committed create without duplicate", async ({
   page,
 }) => {
   const s = await setup(page);
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await fillNew(page);
   s.failNext();
   await page
@@ -109,7 +109,7 @@ test("validation failure allows correction and a fresh save", async ({
   page,
 }) => {
   const s = await setup(page);
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await fillNew(page);
   s.invalidNext();
   await page
@@ -135,7 +135,7 @@ test("edit invalidates safety confirmation and generation until saved", async ({
   page,
 }) => {
   await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -161,7 +161,7 @@ test("edit invalidates safety confirmation and generation until saved", async ({
 });
 test("stale update cannot overwrite another saved intake", async ({ page }) => {
   const s = await setup(page, { existing: true });
-  await page.goto("/");
+  await page.goto("/?view=cases");
   await page
     .getByRole("button", { name: "بازکردن پرونده", exact: true })
     .click();
@@ -187,7 +187,7 @@ test("stale update cannot overwrite another saved intake", async ({ page }) => {
 
 test('network and parent focus refresh preserve unsaved intake; recovery allows save', async ({ page }) => {
   const state = await setup(page, { existing:true });
-  await page.goto('/');
+  await page.goto('/?view=cases');
   await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
   const weight=page.getByRole('spinbutton',{name:'وزن (کیلوگرم)',exact:true});
   await weight.fill('76');
@@ -210,7 +210,7 @@ test('network and parent focus refresh preserve unsaved intake; recovery allows 
 test('periodic network check preserves an edited name', async ({ page }) => {
   const state = await setup(page, {existing:true});
   await page.clock.install();
-  await page.goto('/');
+  await page.goto('/?view=cases');
   await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
   const name=page.getByRole('textbox',{name:'نام مراجع',exact:true});
   await name.fill('نام ذخیره‌نشده');
@@ -222,7 +222,7 @@ test('periodic network check preserves an edited name', async ({ page }) => {
 
 test('server generation and publish response loss retries do not duplicate snapshots', async ({ page }) => {
   const state=await setup(page,{existing:true});
-  await page.goto('/');
+  await page.goto('/?view=cases');
   await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
   state.failGenerationNext();
   const generate=page.getByRole('button',{name:'تولید و پیش‌نمایش برنامه',exact:true});
@@ -244,19 +244,19 @@ test('server generation and publish response loss retries do not duplicate snaps
 test('server search and pagination find a case beyond the first page',async({page})=>{
  const state=await setup(page);
  for(let i=0;i<31;i++)state.cases.push({id:crypto.randomUUID(),organization_id:'20000000-0000-4000-8000-000000000001',display_name:'مراجع '+i,phone:'',answers:{...base,display_name:'مراجع '+i},revision:1,updated_at:'2026-10-21T00:00:00Z',archived_at:null,archive_revision:0});
- await page.goto('/');
+ await page.goto('/?view=cases');
  await expect(page.getByRole('button',{name:'بازکردن پرونده',exact:true})).toHaveCount(25);
  await page.getByRole('button',{name:'صفحه بعد',exact:true}).click();
  await expect(page.getByRole('button',{name:'بازکردن پرونده',exact:true})).toHaveCount(6);
  await page.getByLabel('جست‌وجوی پرونده').fill('مراجع 30');
- await page.getByRole('button',{name:'جستجو',exact:true}).click();
+ await page.getByRole('searchbox',{name:'جست‌وجوی پرونده',exact:true}).press('Enter');
  await expect(page.getByRole('button',{name:'بازکردن پرونده',exact:true})).toHaveCount(1);
  await expect(page.getByText('مراجع 30',{exact:true})).toBeVisible();
 });
 
 test('expired license preserves case access while disabling edits',async({page})=>{
  const state=await setup(page,{existing:true});state.expire();
- await page.goto('/');
+ await page.goto('/?view=cases');
  await expect(page.getByRole('button',{name:'پرونده جدید',exact:true})).toBeDisabled();
  await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'نام مراجع',exact:true})).toBeDisabled();
@@ -268,7 +268,8 @@ test('expired license preserves case access while disabling edits',async({page})
 });
 
 test('service diagnostic distinguishes missing configuration from missing API',async({page})=>{
- await setup(page);await page.goto('/');
+ await setup(page);await page.goto('/?view=cases');
+ await page.getByRole('button',{name:'حساب و تنظیمات',exact:true}).click();
  await page.getByText('بررسی فنی سرویس ساخت برنامه',{exact:true}).click();
  await page.route('**/api/pro-plan',r=>r.fulfill({json:{ready:false,missing:['SUPABASE_SERVICE_ROLE_KEY']}}));
  await page.getByRole('button',{name:'بررسی سرویس ساخت برنامه',exact:true}).click();
@@ -279,7 +280,7 @@ test('service diagnostic distinguishes missing configuration from missing API',a
 });
 
 test('manual allergy notes persist separately and the budget and diet labels match the form',async({page})=>{
- const state=await setup(page,{existing:true});await page.goto('/');
+ const state=await setup(page,{existing:true});await page.goto('/?view=cases');
  await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
  await page.getByRole('tab',{name:'ترجیحات غذایی'}).click();
  await page.getByRole('combobox',{name:'میزان بودجه موردنظر',exact:true}).click();
@@ -309,7 +310,7 @@ test('a genuine catalog shortage stays visible and preserves the requested count
   if(body.action==='generate'){sent.push(body);return route.fulfill({status:422,headers:{'X-Request-Id':trace},json:{error:'PRO_MENU_COUNT_UNAVAILABLE'}});}
   await route.fallback();
  });
- await page.goto('/');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
+ await page.goto('/?view=cases');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
  await page.getByRole('button',{name:'تولید و پیش‌نمایش برنامه',exact:true}).click();
  const feedback=page.locator('.pro-generation-feedback');await expect(feedback.getByRole('alert')).toContainText(trace);
  await expect(feedback).toBeFocused();await expect(feedback).toBeInViewport();
@@ -320,7 +321,7 @@ test('a genuine catalog shortage stays visible and preserves the requested count
 });
 
 test('the real engine delivers and saves the selected 2–5 distinct menus for a low-calorie case',async({page})=>{
- const state=await setup(page,{existing:true});await page.goto('/');
+ const state=await setup(page,{existing:true});await page.goto('/?view=cases');
  await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
  for(const count of [2,3,4,5]){
   await page.getByRole('combobox',{name:'تعداد منو',exact:true}).click();await page.getByRole('option',{name:count.toLocaleString('fa-IR'),exact:true}).click();
@@ -345,7 +346,7 @@ test('a one-menu generation failure stays visible without suggesting an unrelate
   const body=route.request().postDataJSON();if(body.action!=='generate')return route.fallback();
   sent.push(body);return route.fulfill({status:422,json:{error:'PRO_GENERATION_FAILED'}});
  });
- await page.goto('/');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
+ await page.goto('/?view=cases');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
  await page.getByRole('combobox',{name:'تعداد منو',exact:true}).click();await page.getByRole('option',{name:'۱',exact:true}).click();
  await page.getByRole('button',{name:'تولید و پیش‌نمایش برنامه',exact:true}).click();
  await expect(page.locator('.pro-generation-feedback').getByRole('alert')).toBeVisible();
@@ -356,7 +357,7 @@ test('a one-menu generation failure stays visible without suggesting an unrelate
 
 
 test('selected meal structure reaches the generated, saved and printed Pro plan', async ({ page }) => {
- const state=await setup(page); await page.goto('/'); await fillNew(page);
+ const state=await setup(page); await page.goto('/?view=cases'); await fillNew(page);
  await page.getByRole('button',{name:'ذخیره اطلاعات پرونده',exact:true}).click();
  await expect(page.getByText('اطلاعات پرونده ذخیره شد.',{exact:true})).toBeVisible();
  const count=page.getByRole('combobox',{name:'تعداد وعده‌های عادی'});

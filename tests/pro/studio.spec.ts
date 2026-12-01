@@ -29,7 +29,7 @@ async function arrange(page: Page, lostResponse = false, workout = false) {
     await route.fulfill({ json: body.p_key });
   });
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
-  await page.goto('/');
+  await page.goto('/?view=cases');
   await page.getByRole('button', { name: 'بازکردن پرونده', exact: true }).click();
   await expect(page.getByText('آخرین تغییرات ذخیره شده‌اند', { exact: true })).toBeVisible();
   return { fixture, snapshots, requests, errors, archiveRequests, failArchive: (value: boolean) => { archiveFailure = value; } };
@@ -181,7 +181,7 @@ test('archive read failures are visible and retryable without changing the case 
   expect(state.requests).toHaveLength(0); expect(state.errors).toEqual([]);
 });
 test('all studio navigation pages use actual organization state on desktop and mobile', async ({ page }) => {
-  await setup(page, { existing: true }); await page.goto('/');
+  await setup(page, { existing: true }); await page.goto('/?view=cases');
   await page.getByRole('button', { name: 'نمای کلی', exact: true }).click(); await expect(page.locator('.studio-stats')).toContainText('۱');
   for(const label of ['برنامه تمرینی','برنامه غذایی','سوابق برنامه‌ها'])await expect(page.getByRole('button',{name:label,exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'استودیوی تغذیه',exact:false}).click(); await expect(page.getByText('انتخاب مراجع برای برنامه غذایی',{exact:true})).toBeVisible();
@@ -229,7 +229,7 @@ test('specialist nutrition retains several menus per meal through save, reopen a
 
 test('automatic Pro menu count accepts five and returns exactly five distinct choices in each slot',async({page})=>{
  const state=await setup(page,{existing:true});Object.assign(state.cases[0].answers,{weight_kg:85,height_cm:180,gender:'male',pregnancy_status:'not_applicable',activity_level:'moderate'});
- await page.goto('/');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();await page.getByRole('combobox',{name:'تعداد منو',exact:true}).click();await page.getByRole('option',{name:'۵',exact:true}).click();
+ await page.goto('/?view=cases');await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();await page.getByRole('combobox',{name:'تعداد منو',exact:true}).click();await page.getByRole('option',{name:'۵',exact:true}).click();
  await page.getByRole('button',{name:'تولید و پیش‌نمایش برنامه',exact:true}).click();
  const preview=page.locator('.pro-plan-preview');await expect(preview).toBeVisible();await expect(preview.locator('ol')).toHaveCount(6);for(const list of await preview.locator('ol').all())await expect(list.locator('li')).toHaveCount(5);
  await expect(page.locator('a.pro-help-link')).toHaveAttribute('href','https://t.me/Behtan_Support');
@@ -286,10 +286,10 @@ test('home exercise banks, Persian start date and next-day flow persist a separa
 
 test('overview client shortcut opens the complete directory and searches formatted Persian mobile numbers',async({page})=>{
  const state=await setup(page,{existing:true});state.cases.push({...structuredClone(state.cases[0]),id:'30000000-0000-4000-8000-000000000002',display_name:'شاگرد دوم',phone:'989111234568'});
- await page.goto('/');await expect(page.locator('.pro-directory-list>li')).toHaveCount(2);await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).first().click();
+ await page.goto('/?view=cases');await expect(page.locator('.pro-directory-list>li')).toHaveCount(2);await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).first().click();
  await expect(page.getByText('آخرین تغییرات ذخیره شده‌اند',{exact:true})).toBeVisible();await page.getByRole('button',{name:'نمای کلی',exact:true}).click();
- await page.locator('.studio-shortcuts').getByRole('button',{name:/مراجعان/}).click();await expect(page.locator('.pro-directory-list>li')).toHaveCount(2);await expect(page.getByText('آخرین تغییرات ذخیره شده‌اند',{exact:true})).toHaveCount(0);
- await page.getByRole('searchbox',{name:'جست‌وجوی پرونده',exact:true}).fill('۰۹۱۱ ۱۲۳ ۴۵۶۸');await page.getByRole('button',{name:'جستجو',exact:true}).click();await expect(page.locator('.pro-directory-list>li')).toHaveCount(1);await expect(page.locator('.pro-directory-list')).toContainText('شاگرد دوم');
+ await page.getByRole('button',{name:'مشاهده همه مراجعان',exact:true}).click();await expect(page.locator('.pro-directory-list>li')).toHaveCount(2);await expect(page.getByText('آخرین تغییرات ذخیره شده‌اند',{exact:true})).toHaveCount(0);
+ await page.getByRole('searchbox',{name:'جست‌وجوی پرونده',exact:true}).fill('۰۹۱۱ ۱۲۳ ۴۵۶۸');await page.getByRole('searchbox',{name:'جست‌وجوی پرونده',exact:true}).press('Enter');await expect(page.locator('.pro-directory-list>li')).toHaveCount(1);await expect(page.locator('.pro-directory-list')).toContainText('شاگرد دوم');
  await page.getByRole('button',{name:'نمایش همه مراجعان',exact:true}).click();await expect(page.locator('.pro-directory-list>li')).toHaveCount(2);
 });
 
