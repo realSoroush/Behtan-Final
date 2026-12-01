@@ -103,3 +103,28 @@ test('duplicate phone requires an explicit decision before saving a new case',as
  await page.getByRole('button',{name:'پرونده جدید',exact:true}).click();await page.getByLabel('نام مراجع',{exact:true}).fill('مراجع جدید');await page.getByLabel('شماره تماس',{exact:true}).fill('09121234567');await page.getByLabel('قد (سانتی‌متر)',{exact:true}).fill('165');await page.getByLabel('وزن (کیلوگرم)',{exact:true}).fill('75');for(const [name,label]of [['سال تولد','۱۳۷۱'],['ماه تولد','اردیبهشت'],['روز تولد','۳']]){await page.getByRole('combobox',{name,exact:true}).click();await page.getByRole('option',{name:label,exact:true}).click();}await page.getByRole('tab',{name:'ایمنی پزشکی'}).click();await page.getByText('پاسخ‌های ثبت‌شده را با مراجع بررسی کردم.',{exact:true}).check();
  await page.getByRole('button',{name:'ذخیره اطلاعات پرونده',exact:true}).click();await expect(page.getByRole('alert')).toContainText('با این شماره پرونده ثبت شده است.');expect(state.requests).toHaveLength(0);await page.getByRole('button',{name:'این مراجع جدید است؛ ادامه ثبت',exact:true}).click();await expect(page.getByText('اطلاعات پرونده ذخیره شد.',{exact:true})).toBeVisible();expect(state.requests).toHaveLength(1);
 });
+
+test('nutrition drafting exposes automatic settings, manual editing and saved programs', async ({page}, info) => {
+  await setup(page, {existing:true});
+  await page.goto('/?view=cases');
+  await page.getByRole('button', {name:'بازکردن پرونده',exact:true}).click();
+  const drafting = page.getByRole('region', {name:'تدوین برنامهٔ غذایی',exact:true});
+  await drafting.getByRole('link', {name:/ساخت با به‌تن/}).click();
+  await expect(page).toHaveURL(/#pro-nutrition-settings$/);
+  await expect(drafting.getByRole('button', {name:'تولید و پیش‌نمایش برنامه',exact:true})).toBeEnabled();
+
+  const width = page.viewportSize()!.width;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await drafting.screenshot({path:info.outputPath('nutrition-drafting.png'),animations:'disabled'});
+
+  await drafting.getByRole('link', {name:'سوابق برنامه‌ها',exact:true}).click();
+  await expect(page).toHaveURL(/#pro-saved-programs$/);
+  await expect(page.getByRole('region', {name:'برنامه‌های ذخیره‌شده',exact:true})).toBeVisible();
+
+  await drafting.getByRole('button', {name:'تدوین اختصاصی تغذیه و سوابق',exact:true}).click();
+  const editor = page.getByRole('dialog', {name:'تدوین اختصاصی برنامه غذایی',exact:true});
+  await expect(editor.getByRole('heading', {name:'استودیوی تغذیه',exact:true})).toBeVisible();
+  await editor.screenshot({path:info.outputPath('nutrition-editor.png'),animations:'disabled'});
+  await editor.getByRole('button', {name:'بستن پنجره',exact:true}).click();
+  await expect(editor).toHaveCount(0);
+});

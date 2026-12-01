@@ -1,0 +1,137 @@
+.pro-shell .pro-nutrition-drafting,
+.pro-shell .pro-drafting-history {
+  --draft-pad: clamp(14px, 2.2vw, 28px);
+  margin-block-start: 20px;
+  padding: var(--draft-pad);
+  border: 1px solid var(--pro-line);
+  border-radius: 20px;
+  background: var(--pro-surface);
+  box-shadow: var(--studio-shadow);
+}
+
+.pro-drafting-header,
+.pro-drafting-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pro-drafting-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.pro-drafting-heading .pro-block-icon { flex: none; width: 46px; height: 46px; }
+.pro-drafting-heading h3 { font-size: clamp(18px, 2vw, 24px); font-weight: 700; line-height: 1.45; }
+.pro-drafting-heading p { color: var(--pro-soft); font-size: 13px; margin-top: 4px; }
+
+.pro-drafting-archive-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--pro-line);
+  border-radius: 12px;
+  color: var(--pro-green);
+  font-size: 12px;
+  font-weight: 700;
+}
+.pro-drafting-archive-link:hover { background: var(--pro-field); }
+
+.pro-drafting-paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+.pro-shell .pro-drafting-path {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 96px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid var(--pro-line);
+  border-radius: 16px;
+  background: var(--pro-field);
+  color: var(--pro-ink);
+  text-align: start;
+}
+.pro-shell .pro-drafting-path--auto {
+  background: linear-gradient(110deg, var(--studio-hero-start), var(--studio-hero-end));
+}
+.pro-shell :is(a.pro-drafting-path:hover, button.pro-drafting-path:hover:enabled) { border-color: var(--pro-green); }
+
+.pro-drafting-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--pro-line);
+  border-radius: 12px;
+  background: var(--pro-surface);
+  color: var(--pro-green);
+}
+.pro-drafting-path-copy { min-width: 0; flex: 1; }
+.pro-drafting-path-copy strong { display: block; font-size: 15px; }
+.pro-drafting-path-copy small { display: block; margin-top: 2px; color: var(--pro-soft); font-size: 12px; line-height: 1.6; }
+.pro-drafting-path > svg { flex: none; color: var(--pro-green); }
+
+.pro-drafting-settings {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+  padding: var(--draft-pad);
+  border: 1px solid var(--pro-line);
+  border-radius: 16px;
+  background: var(--pro-field);
+}
+.pro-drafting-settings h4, .pro-drafting-history h4 { font-size: 15px; font-weight: 700; }
+.pro-drafting-settings .pro-form-grid { margin: 0; }
+.pro-shell .pro-drafting-settings .pro-drafting-notes,
+.pro-shell .pro-drafting-settings .pro-form-grid > label { font-weight: 700; }
+.pro-shell .pro-drafting-notes textarea { min-height: 76px; background: var(--pro-surface); font-weight: 400; }
+
+.pro-drafting-meals fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+  min-width: 0;
+  align-items: end;
+  gap: 8px 18px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--pro-line);
+  border-radius: 12px;
+  background: var(--pro-surface);
+}
+.pro-drafting-meals legend { padding-inline: 5px; font-weight: 700; font-size: 12px; }
+.pro-drafting-meals fieldset > :is(label, p) { margin-block: 0; }
+.pro-drafting-meals label:has(input[type="checkbox"]) {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+}
+.pro-drafting-meals p { grid-column: 1 / -1; }
+.pro-drafting-meals p, .pro-drafting-hint { color: var(--pro-soft); font-size: 12px; }
+.pro-drafting-submit { display: flex; justify-content: flex-end; }
+.pro-shell .pro-drafting-submit button { min-height: 48px; border-radius: 12px; }
+.pro-drafting-settings .pro-generation-feedback { margin: 0; }
+.pro-drafting-history .pro-drafting-heading { margin-bottom: 16px; }
+.pro-drafting-history .pro-cases li { border-color: var(--pro-line); }
+.pro-drafting-history .pro-cases small { color: var(--pro-soft); }
+.pro-drafting-empty { margin-top: 10px; padding: 12px 14px; border-radius: 10px; background: var(--pro-field); color: var(--pro-soft); font-size: 13px; }
+.pro-drafting-pagination { flex-wrap: wrap; margin-top: 12px; }
+
+@media (max-width: 640px) {
+  .pro-drafting-header { gap: 9px; margin-bottom: 14px; }
+  .pro-drafting-heading .pro-block-icon { width: 38px; height: 38px; }
+  .pro-drafting-heading p { font-size: 12px; }
+  .pro-drafting-paths { grid-template-columns: 1fr; gap: 8px; }
+  .pro-shell .pro-drafting-path { min-height: 72px; padding: 10px; }
+  .pro-drafting-icon { width: 36px; height: 36px; }
+  .pro-drafting-path-copy strong { font-size: 14px; }
+  .pro-drafting-settings { margin-top: 14px; }
+  .pro-drafting-meals fieldset { grid-template-columns: 1fr; }
+  .pro-drafting-meals label:has(input[type="checkbox"]) { min-height: 44px; }
+  .pro-drafting-submit button { width: 100%; }
+}
