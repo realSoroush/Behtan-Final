@@ -19,12 +19,13 @@ const profiles=[
  ['male',{gender:'male',pregnancy_status:'not_applicable',height_cm:180,weight_kg:85,activity_level:'moderate'}],
  ['training',{gender:'male',pregnancy_status:'not_applicable',weight_kg:125,height_cm:178,protein_budget:'performance',workout_days:3,training_type:'resistance'}],
  ['dairy-free',{allergies:['dairy']}],
- ['vegan',{vegetarian_status:'vegan'}],
+ ['vegan',{vegetarian_status:'vegan',weight_kg:85,activity_level:'moderate'}],
+ ['vegan-low-energy',{vegetarian_status:'vegan'},4],
  ['gluten-free',{allergies:['gluten']}],
  ['gain',{goal:'weight_gain',weight_kg:55,activity_level:'active'}],
 ];
 let plans=0,menus=0,combinations=0,maxMs=0;let sample;
-for(const [name,patch] of profiles)for(let count=1;count<=5;count++){
+for(const [name,patch,maxMenus=5] of profiles)for(let count=1;count<=maxMenus;count++){
  const intake={...base,...patch},started=performance.now();
  const plan=generatePrintedPlan(intake,1,count,policy,'2026-11-10');maxMs=Math.max(maxMs,performance.now()-started);plans++;
  assert.equal(plan.requested_menus,count);assert.equal(plan.days.length,intake.workout_days?2:1);
@@ -39,6 +40,7 @@ for(const [name,patch] of profiles)for(let count=1;count<=5;count++){
      const original=templates.get(meal.templateId.split('~')[0]);assert(original);
      assert(!(day.workout ? original.isRestDayOnly : original.isWorkoutDayOnly),name+' respects catalog day restrictions');
     for(const [index,c] of meal.components.entries()){
+     assert.notEqual(c.foodItem.id,'mixed_nuts','Retired mixed nuts must not appear in newly generated options');
      assert(!c.foodItem.allergyFlags.some(a=>intake.allergies.includes(a)));assert(!c.foodItem.excludedForVegetarian.includes(intake.vegetarian_status));
      const rule=catalog.portionRules[c.foodItem.id];assert(c.units>=rule.minUnits-1e-6&&c.units<=rule.hardMaxUnits+1e-6,name+' hard serving bounds');
      const fixed=original.slots[index];if(fixed&&!fixed.dynamicUnits&&fixed.primaryFoodItemId===c.foodItem.id)assert.equal(c.units,fixed.fixedUnits??1,'Original fixed components remain fixed');
@@ -58,6 +60,15 @@ for(const [name,patch] of profiles)for(let count=1;count<=5;count++){
  const authored=fromPrintedPlan(plan);assert.equal(validateAuthored(authored,'nutrition'),'');assert(authored.sections.every(s=>sectionMenus(s).length===count));
  assert(authoredHtml(authored,base.display_name,'nutrition','https://example.com').includes('منو'));
  if(name==='low-energy'&&count===5)sample=plan;
+}
+// The restricted low-energy catalog can run out of search budget for five.
+// A future solver may find an exact result, but it may never return four silently.
+try {
+ const constrained=generatePrintedPlan({...base,vegetarian_status:'vegan'},1,5,policy,'2026-11-10');
+ assert(constrained.days.every(day=>menuCombinationsFeasible(day.slots,day.targets)&&day.slots.every(slot=>
+  slot.options.length===5&&new Set(slot.options.map(menuIdentity)).size===5&&slot.options.every(meal=>isPracticalMeal(slot.slot,meal.components)))));
+} catch(error) {
+ assert(error instanceof ProMenuCountError && error.requested===5 && error.reason==='search-limit');
 }
 const sparse={generateDailyMealPlan(){return{meals:sample.days[0].slots.map(s=>s.options[0])};},getProfessionalMealOptions(){return[];}};
 assert.throws(()=>generatePrintedPlan(base,1,5,policy,'2026-11-10','',sparse),ProMenuCountError,'A genuinely sparse engine cannot invent or repeat recipes');

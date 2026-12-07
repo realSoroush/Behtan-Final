@@ -384,7 +384,7 @@ function scoreTotals(actual: MacroVector, target: MacroVector): number {
   );
 }
 
-function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector, favorFreshFruit = false): ResolvedTemplate {
+function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector): ResolvedTemplate {
   const foods = template.slots.map((slotFill) => foodById(engine, slotFill.primaryFoodItemId));
   const candidateSets = foods.map((food, index) => {
     const fixed = fixedPortion(template, index, food.id);
@@ -398,9 +398,7 @@ function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTarg
   }
   const servings = candidateSets.map((units, index) => units.map(amount => ({
     component: componentFromUnits(foods[index], amount),
-    penalty: portionRealismPenalty(engine, foods[index], amount) -
-      (favorFreshFruit && isSnack(template.slot) && foods[index].swapGroup === 'fresh_fruit'
-        ? .12 * Math.min(1, amount * foods[index].fruitVegGramsPerUnit / 150) : 0),
+    penalty: portionRealismPenalty(engine, foods[index], amount),
   })));
 
   type Bounds = { min: MacroVector; max: MacroVector };
@@ -1746,7 +1744,7 @@ function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal
   const templates = engine.catalog.mealTemplates.filter(t => t.slot === base.slot && isTemplateEligible(engine, t, preferences, workout));
   const target = {kcal:base.totalKcal, protein:base.totalProtein, carbs:base.totalCarbs, fat:base.totalFat};
   const resolved = templates.flatMap(template => {
-    try { return [buildMeal({slot:base.slot,template,resolved:resolveTemplate(engine,template,target,true)})]; }
+    try { return [buildMeal({slot:base.slot,template,resolved:resolveTemplate(engine,template,target)})]; }
     catch (error) {
       if (error instanceof Error && error.message.includes('Could not resolve template')) return [];
       throw error;
