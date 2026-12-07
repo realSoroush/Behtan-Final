@@ -97,8 +97,12 @@ export function selectProfessionalMenus(pools:MenuDay['slots'],targets:MacroTarg
     const identities = new Map([...byRecipe].map(([id, meal]) => [meal, id]));
     const recipes = new Map(choices.map(meal => [meal, describeProfessionalRecipe(meal)]));
     const vectors = new Map(choices.map(meal => [meal, vector(meal)]));
+    const snack = ['morning_snack', 'afternoon_snack', 'night_snack'].includes(pool.slot);
+    const fruitCredit = new Map(choices.map(meal => [meal, snack ? .08 * Math.min(1,
+      meal.components.reduce((grams, c) => grams + (c.foodItem.swapGroup === 'fresh_fruit' ? c.grams : 0), 0) / 150) : 0]));
     const anchorVector = pool.options[0] && vector(pool.options[0]);
-    const variety = (meals: Meal[]) => professionalMenuVarietyPenalty(meals.map(meal => recipes.get(meal)!), pool.slot);
+    const variety = (meals: Meal[]) => professionalMenuVarietyPenalty(meals.map(meal => recipes.get(meal)!), pool.slot) -
+      meals.reduce((sum, meal) => sum + fruitCredit.get(meal)!, 0) / meals.length;
     const found=new Map<string,{meals:Meal[];min:number[];max:number[];variety:number}>();
     const addGroup = (meals: Meal[]) => {
       const key = JSON.stringify(meals.map(meal => identities.get(meal)!).sort());
@@ -117,7 +121,7 @@ export function selectProfessionalMenus(pools:MenuDay['slots'],targets:MacroTarg
           const cost = current.min.reduce((sum, min, i) => {
             const value = candidateVector[i];
             return sum + (Math.max(current.max[i], value) - Math.min(min, value)) / daily[i];
-          }, rankAddition(recipes.get(candidate)!));
+          }, rankAddition(recipes.get(candidate)!) - fruitCredit.get(candidate)! / count);
           if(cost<score){score=cost;best=candidate;}
         }
         if(!best)break;meals.push(best);

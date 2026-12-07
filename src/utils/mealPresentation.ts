@@ -1,3 +1,4 @@
+import { breadPalmMeasure } from './breadPortions.ts';
 import type {
   DailyMealPlan,
   FoodItem,
@@ -75,7 +76,8 @@ export function componentAmount(c: MealComponent) {
         : state === "raw"
           ? " · وزن خام"
           : "";
-  return baseComponentAmount(c) + basis;
+  const palms = breadPalmMeasure(c);
+  return baseComponentAmount(c) + basis + (palms ? ` · ${palms}` : '');
 }
 function baseComponentAmount(c: MealComponent) {
   const f = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });

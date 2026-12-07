@@ -52,8 +52,9 @@ const curry = getProfessionalMealOptions(lunch, omnivore, false).find(m => m.tem
 assert(curry);
 assert(curry.components[0].grams >= 285 && curry.components[0].grams <= 475);
 assert.equal(curry.totalKcal, Math.round(curry.components[0].units * 220.32));
-// This recipe is allowed by the catalog but does not fit this day's fixed meals.
-assert.equal(rebalanceMemberDay(pilot, lunchIndex, curry, omnivore, noIntake, true), null);
+// Use a deliberately tight target so this gate remains covered when curation changes the pilot menus.
+const tightDay = {...pilot, targets: {...pilot.targets, fatGrams: 10}};
+assert.equal(rebalanceMemberDay(tightDay, lunchIndex, curry, omnivore, noIntake, true), null);
 
 const curryDay = generateDailyMealPlan(calculateMacros(2200, 85, 'weight_loss', 178), 85, omnivore, false, 'verified-curry-1');
 const curryLunchIndex = curryDay.meals.findIndex(m => m.slot === 'lunch');

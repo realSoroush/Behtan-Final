@@ -1,7 +1,8 @@
 import { mealDescription, roundFa } from './mealDisplay';
 import type { PrintedPlan } from './menuPlan';
-import { nutritionMealSections, nutritionTargetRows } from './nutritionPresentation';
+import { nutritionBreadNote, nutritionMealSections, nutritionTargetRows } from './nutritionPresentation';
 export function PlanPreview({ plan: p }: { plan: PrintedPlan }) {
+  const breadNote = nutritionBreadNote(p.days);
   return (
     <article className="pro-plan-preview">
       <h3>برنامه {p.display_name}</h3>
@@ -30,6 +31,7 @@ export function PlanPreview({ plan: p }: { plan: PrintedPlan }) {
           ))}
         </section>
       ))}
+      {breadNote && <p className="pro-plan-notes">{breadNote}</p>}
       {p.notes && <p className="pro-plan-notes">{p.notes}</p>}
     </article>
   );

@@ -1,3 +1,4 @@
+import { breadExchangeNote } from '../utils/breadPortions.ts';
 import type { MacroTargets, Meal } from '../types/index.ts';
 import type { MenuDay, PrintedPlan } from './menuPlan.ts';
 
@@ -42,4 +43,10 @@ export function nutritionTargetRows(days: MenuDay[]): { label?: string; targets:
     return [{ targets: first.targets }];
   }
   return days.map(day => ({ label: nutritionDayLabel(day.workout), targets: day.targets }));
+}
+
+export function nutritionBreadNote(days: MenuDay[]): string | undefined {
+  const hasBread = days.some(day => day.slots.some(slot => slot.options.some(meal =>
+    meal.components.some(({ foodItem }) => foodItem.swapGroup === 'bread'))));
+  return hasBread ? breadExchangeNote : undefined;
 }

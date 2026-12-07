@@ -1,7 +1,7 @@
 import { mealDescription, roundFa } from './mealDisplay.ts';
 import type { PrintedPlan } from './menuPlan.ts';
 import { specialistHtml, type SpecialistIdentity } from './specialistProfile.ts';
-import { nutritionMealSections, nutritionTargetRows } from './nutritionPresentation.ts';
+import { nutritionBreadNote, nutritionMealSections, nutritionTargetRows } from './nutritionPresentation.ts';
 import { showPrintLoading } from '../utils/printLoading.ts';
 import { recipeReferenceLabel } from '../utils/foodReference.ts';
 
@@ -10,6 +10,7 @@ const escape = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c =>
 );
 
 export function printedPlanHtml(p: PrintedPlan, origin: string, specialist?: SpecialistIdentity): string {
+  const breadNote = nutritionBreadNote(p.days);
   const references = new Set<string>();
   for (const day of p.days) for (const slot of day.slots) for (const meal of slot.options) {
     for (const { foodItem } of meal.components) {
@@ -66,6 +67,7 @@ export function printedPlanHtml(p: PrintedPlan, origin: string, specialist?: Spe
       <p>برای هر وعده یک منو انتخاب کنید. اگر نوع روز مشخص شده، از گزینه‌های همان روز استفاده کنید.</p>
       ${targetRows}${meals}
       ${references.size ? '<h2>مرجع دستورهای پخت</h2>' + [...references].map(reference => '<p class="meta">' + escape(reference) + '</p>').join('') : ''}
+      ${breadNote ? '<h2>جانشین نان</h2><p class="notes">' + escape(breadNote) + '</p>' : ''}
       ${p.notes ? '<h2>توضیحات برنامه</h2><p class="notes">' + escape(p.notes) + '</p>' : ''}
       <p class="footer">این برنامه با موتور تغذیه به‌تن و بر اساس اطلاعات ثبت‌شده ساخته شده است.</p>
     </body></html>`;

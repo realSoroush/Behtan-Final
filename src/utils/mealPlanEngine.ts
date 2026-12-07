@@ -137,6 +137,16 @@ function isFoodAllowed(food: FoodItem, preferences: DietaryPreferencesJson): boo
   );
 }
 
+const isSnack = (slot: MealSlot) => slot === 'morning_snack' || slot === 'afternoon_snack' || slot === 'night_snack';
+
+// Menu curation rules apply both to catalog recipes and generated substitutions.
+function curatedCombinationAllowed(slot: MealSlot, ids: readonly string[]): boolean {
+  if (ids.includes('mixed_nuts')) return false;
+  if (ids.includes('oats_dry') && (ids.includes('low_fat_cheese') || ids.includes('low_fat_yogurt'))) return false;
+  if (isSnack(slot) && ids.includes('low_fat_cheese') && ids.includes('apple')) return false;
+  return slot !== 'breakfast' || !['whole_grain_toast', 'low_fat_milk', 'walnut', 'fresh_cucumber_tomato'].every(id => ids.includes(id));
+}
+
 function isTemplateEligible(
   engine: EngineCatalog, template: MealTemplate,
   preferences: DietaryPreferencesJson,
@@ -153,7 +163,8 @@ function isTemplateEligible(
     template.vegetarianStatusesOnly?.length &&
     !template.vegetarianStatusesOnly.includes(preferences.vegetarianStatus)
   ) return false;
-  return template.slots.every((slotFill) => isFoodAllowed(foodById(engine, slotFill.primaryFoodItemId), preferences));
+  return curatedCombinationAllowed(template.slot, template.slots.map(fill => fill.primaryFoodItemId)) &&
+    template.slots.every((slotFill) => isFoodAllowed(foodById(engine, slotFill.primaryFoodItemId), preferences));
 }
 
 export class MealPlanGenerationError extends Error {
@@ -234,6 +245,7 @@ function range(min: number, max: number, step: number): number[] {
 }
 
 export function isPracticalMeal(slot: MealSlot, components: MealComponent[], complete = true): boolean {
+  if (complete && !curatedCombinationAllowed(slot, components.map(c => c.foodItem.id))) return false;
   if (slot === 'breakfast') {
     // Product serving guardrails for bread-based breakfasts. Evaluate the
     // share only after all ingredients are present in the solver's beam.
@@ -372,7 +384,7 @@ function scoreTotals(actual: MacroVector, target: MacroVector): number {
   );
 }
 
-function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector): ResolvedTemplate {
+function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector, favorFreshFruit = false): ResolvedTemplate {
   const foods = template.slots.map((slotFill) => foodById(engine, slotFill.primaryFoodItemId));
   const candidateSets = foods.map((food, index) => {
     const fixed = fixedPortion(template, index, food.id);
@@ -386,7 +398,9 @@ function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTarg
   }
   const servings = candidateSets.map((units, index) => units.map(amount => ({
     component: componentFromUnits(foods[index], amount),
-    penalty: portionRealismPenalty(engine, foods[index], amount),
+    penalty: portionRealismPenalty(engine, foods[index], amount) -
+      (favorFreshFruit && isSnack(template.slot) && foods[index].swapGroup === 'fresh_fruit'
+        ? .12 * Math.min(1, amount * foods[index].fruitVegGramsPerUnit / 150) : 0),
   })));
 
   type Bounds = { min: MacroVector; max: MacroVector };
@@ -1151,7 +1165,7 @@ function generateDailyMealPlanWithCatalog(
   const postLocked = context.lockedMeals?.find(m=>m.slot==='post_workout');
   if ((isWorkoutDay && (structure?.includePostWorkout ?? true)) || postLocked) {
     const prefs = context.proteinBudgetPreference ?? 'performance';
-    const preferred = prefs === 'performance' ? ['pw_whey_water','pw_chicken_potato','pw_plant_bowl','pw_pea_water'] : ['pw_chicken_potato','pw_plant_bowl','pw_pea_water'];
+    const preferred = prefs === 'performance' ? ['pw_whey_water','pw_chicken_potato','pw_eggs_potato','pw_plant_bowl','pw_pea_water'] : ['pw_chicken_potato','pw_eggs_potato','pw_plant_bowl','pw_pea_water'];
     const eligible = preferred.map(id=>engine.templatesById.get(id)).filter(t=>t && t.slot === 'post_workout' && isTemplateEligible(engine, t,preferences,true));
     const template = eligible.find(t => t && belowWeeklyLimit(t));
     if (!postLocked && !template) {
@@ -1732,7 +1746,7 @@ function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal
   const templates = engine.catalog.mealTemplates.filter(t => t.slot === base.slot && isTemplateEligible(engine, t, preferences, workout));
   const target = {kcal:base.totalKcal, protein:base.totalProtein, carbs:base.totalCarbs, fat:base.totalFat};
   const resolved = templates.flatMap(template => {
-    try { return [buildMeal({slot:base.slot,template,resolved:resolveTemplate(engine,template,target)})]; }
+    try { return [buildMeal({slot:base.slot,template,resolved:resolveTemplate(engine,template,target,true)})]; }
     catch (error) {
       if (error instanceof Error && error.message.includes('Could not resolve template')) return [];
       throw error;
