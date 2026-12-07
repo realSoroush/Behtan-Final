@@ -24,6 +24,8 @@ import {
   type ProMembership,
   type ProOrganization,
 } from "./contracts";
+import { SubscriptionNotice, WorkspaceErrorToast } from './WorkspaceNotice';
+import type { WorkspaceStatus } from './realCaseApi';
 const RealCaseWorkspace = lazy(() => import("./RealCaseWorkspace").then(m => ({ default: m.RealCaseWorkspace })));
 const navigation = [
   {id:'overview',label:'نمای کلی',icon:LayoutDashboard},{id:'cases',label:'مراجعان',icon:FolderHeart},
@@ -117,6 +119,12 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
 }) {
   const [profile, setProfile] = useState<SpecialistProfile | null>(null);
   const [profileNotice, setProfileNotice] = useState('');
+  const [status, setStatus] = useState<{org: string; status: WorkspaceStatus}>();
+  const onStatus = useCallback((org: string, value: WorkspaceStatus) => setStatus({org, status:value}), []);
+  const [toast, setToast] = useState('');
+  const dismissToast = useCallback(() => setToast(''), []);
+  const loadedAt = useRef(0);
+  const loadingWorkspace = useRef(false);
   const unsaved=useRef(false);
   const markDirty=useCallback((dirty:boolean)=>{unsaved.current=dirty;onDirty(dirty);},[onDirty]);
   const [orgs, setOrgs] = useState<ProOrganization[]>([]),
@@ -129,30 +137,38 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
   const seq = useRef(0),
     createKey = useRef(crypto.randomUUID()),
     pending = useRef(false);
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
+    if (background && loadingWorkspace.current) return;
+    // Keep the workspace list fresh without delaying a revoked-access signal.
+    const cachedWorkspace = background && hadAccess.current && Date.now() - loadedAt.current < 60_000;
     const n = ++seq.current;
-    setBusy(true);
-    setError("");
+    loadingWorkspace.current = true;
+    if (!background) { setBusy(true); setError(''); }
     try {
-      const specialist = await specialistApi.get();
-      if (seq.current !== n) return;
-      setProfile(specialist);
-      if (!specialist.completed) {
-        setAllowed(null); setOrgs([]); setMembers([]); setSelected('');
-        return;
+      if (!cachedWorkspace) {
+        const specialist = await specialistApi.get();
+        if (seq.current !== n) return;
+        setProfile(specialist);
+        if (!specialist.completed) {
+          setAllowed(null); setOrgs([]); setMembers([]); setSelected('');
+          return;
+        }
       }
       const access = await proApi.status();
       if (seq.current !== n) return;
       setAllowed(access);
       if (access) hadAccess.current = true;
       if (!access) {
+        loadedAt.current = 0;
         setOrgs([]);
         setMembers([]);
         setSelected("");
         return;
       }
+      if (cachedWorkspace) return;
       const data = await proApi.workspaces();
       if (seq.current !== n) return;
+      loadedAt.current = Date.now();
       setOrgs(data.organizations);
       setMembers(data.memberships);
       setSelected((s) =>
@@ -164,18 +180,19 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
       if (seq.current === n) {
         // A network outage must not unmount a case with unsaved edits.
         // An explicit pilot-status false above still clears access immediately.
-        setError(proErrorMessage(e));
+        if (background) setToast(proErrorMessage(e));
+        else setError(proErrorMessage(e));
       }
     } finally {
-      if (seq.current === n) setBusy(false);
+      if (seq.current === n) { loadingWorkspace.current = false; setBusy(false); }
     }
   }, []);
   useEffect(() => {
     let alive=true,verifying=false;
-    const refresh=async()=>{
+    const refresh=async(background = false)=>{
       if(verifying||pending.current)return;
       const token=new URLSearchParams(window.location.search).get('payment');
-      if(!token){await load();return;}
+      if(!token){await load(background);return;}
       verifying=true;
       try{
         const result=await paymentRequest<{order:{status:string}}>({action:'verify',token});
@@ -188,7 +205,7 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
       finally{verifying=false;}
     };
     void refresh();
-    const focus=()=>{void refresh();};
+    const focus=()=>{void refresh(true);};
     window.addEventListener("focus", focus);
     const workspaceRequests = seq;
     return () => {
@@ -248,7 +265,9 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
           {error}<button disabled={busy} onClick={()=>void load()}>تلاش مجدد</button>
         </p>
       )}
-      {busy && <AppLoading label="در حال دریافت فضای کاری…" />}
+      {busy && !orgs.length && <AppLoading label="در حال دریافت فضای کاری…" />}
+      <WorkspaceErrorToast message={toast} dismiss={dismissToast} />
+      {allowed && selected && <SubscriptionNotice key={selected} status={status?.org===selected ? status.status : undefined} openSubscription={()=>navigate('subscription')} />}
       {allowed === false && (
         hadAccess.current ? <p role="alert" className="pro-error">دسترسی این حساب به پنل فعال نیست.</p> : <ProOnboarding profile={profile} onComplete={()=>void load()}/>
       )}
@@ -262,10 +281,10 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
           <div hidden={!caseView}>
             <Suspense fallback={<AppLoading label="در حال بازکردن فضای کاری…" />}>
               <RealCaseWorkspace key={selected + ':' + caseVisit} org={selected} roles={roles} view={view}
-                onDirty={markDirty} navigate={navigate} initialCase={caseTarget} />
+                onDirty={markDirty} navigate={navigate} initialCase={caseTarget} onStatus={onStatus} />
             </Suspense>
           </div>
-          {view==='subscription'&&<section className="studio-subscription"><h2>اشتراک و ظرفیت</h2><ProSubscription key={selected} org={selected}/><details><summary>انتخاب یا ارتقای اشتراک</summary><ProOnboarding existing profile={profile} onComplete={()=>void load()}/></details></section>}
+          {view==='subscription'&&<section className="studio-subscription"><h2>اشتراک و ظرفیت</h2><ProSubscription key={selected} org={selected}/><ProOnboarding existing profile={profile} onComplete={()=>void load()}/></section>}
           {view==='settings'&&<section className="pro-panel studio-settings"><h2>حساب و تنظیمات</h2><dl><div><dt>فضای کاری</dt><dd>{orgs.find(o=>o.id===selected)?.name}</dd></div><div><dt>شماره حساب</dt><dd dir="ltr">{phone||'ثبت نشده'}</dd></div><div><dt>نقش شما</dt><dd>{roles.map(r=>({owner:'مالک',practitioner:'کارشناس',assistant:'دستیار'}[r])).join('، ')}</dd></div><div><dt>منطقه زمانی</dt><dd>تهران</dd></div></dl><div className="studio-row"><span>ظاهر روشن / تیره</span><ThemeToggle/></div><details><summary>ویرایش مشخصات حرفه‌ای و اطلاعات PDF</summary><SpecialistProfileForm key={JSON.stringify(profile)} initial={profile} editing onSaved={saved=>{setProfile(saved);setProfileNotice("مشخصات حرفه‌ای ذخیره شد.");}} /></details>{profileNotice&&<p role="status" className="pro-success">{profileNotice}</p>}<a className="pro-nav-link" href="https://t.me/Behtan_Support" target="_blank" rel="noopener noreferrer"><LifeBuoy size={18}/>راهنمای استفاده</a></section>}
 
         </>

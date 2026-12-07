@@ -49,7 +49,7 @@ export class SupabaseAuthAdapter implements AuthAdapter {
     if (error) {
       const failure = mapSupabaseAuthError(error, 'send');
       recordPilotTiming({ event: 'otp_send', elapsed_ms: performance.now() - start, status: 'failed', code: failure.code });
-      console.warn(JSON.stringify({ event: 'phone_otp_send_failed', code: failure.code, provider_status: error.status, at: new Date().toISOString() }));
+      console.warn(JSON.stringify({ event: 'phone_otp_send_failed', code: failure.code, provider_status: error.status, auth_code: typeof error.code === 'string' && /^[a-z_]{1,60}$/.test(error.code) ? error.code : undefined, at: new Date().toISOString() }));
       throw failure;
     }
     recordPilotTiming({ event: 'otp_send', elapsed_ms: performance.now() - start, status: 'ok' });

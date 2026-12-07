@@ -452,11 +452,34 @@ test('a collapsed recorded meal can be restored from the today sheet',async({pag
  await expect(page.locator('.day-meal-undo')).toHaveCount(0);
 });
 
+async function openAvailableSwap(page: Page) {
+  const card = page.locator('#today-panel .member-meal-card');
+  const candidates = card.getByRole('button', { name: /^جایگزینی / });
+  const dialog = page.getByRole('dialog', { name: 'جایگزینی غذا' });
+  const option = dialog.locator('.swap-option-v2:not(:disabled)[aria-pressed=false]').first();
+  for (let pass = 0; pass < 3; pass++) {
+    await expect(candidates.first()).toBeVisible();
+    const count = await candidates.count();
+    for (let i = 0; i < count; i++) {
+      const candidate = candidates.nth(i);
+      const label = await candidate.getAttribute('aria-label');
+      await candidate.click();
+      await expect(option.or(dialog.locator('.member-empty')).first()).toBeVisible();
+      if (await option.isVisible()) return {dialog, option, label: label!};
+      await dialog.getByRole('button', {name:'بستن',exact:true}).click();
+    }
+    if (pass < 2) {
+      const rotated = page.waitForResponse(response => response.url().includes('/api/member') &&
+        response.request().method()==='POST' && response.request().postDataJSON().input?.kind==='rotate');
+      await card.getByRole('button',{name:'تغییر وعده',exact:true}).click();
+      await rotated;
+    }
+  }
+  throw new Error('The synthetic daily plan has no feasible ingredient swap');
+}
+
 test("swapping previews a selection before applying it to the plate",async({page})=>{
- await page.getByRole('button',{name:'تغییر وعده',exact:true}).click();
- await page.getByRole('button',{name:'جایگزینی نان سنگک',exact:true}).click();
- const swap=page.getByRole('dialog',{name:'جایگزینی غذا'});
- const alternative=swap.locator('.swap-option-v2:not(:disabled)[aria-pressed=false]').first();
+ const {dialog:swap,option:alternative}=await openAvailableSwap(page);
  await expect(alternative).toBeVisible();
  const selectedId=await alternative.getAttribute('data-food-id');
  const previous=await page.locator('#today-panel .food-piece').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-food-id')));
@@ -557,18 +580,16 @@ test('rotation preserves the displayed plan during transport failure and reuses 
 test('a stale intake snapshot rejects a swap and reopening uses the new revision', async ({ page }) => {
   const fixture = fixtures.get(page)!;
   const card = page.locator('#today-panel .member-meal-card');
-  await card.getByRole('button', { name: 'تغییر وعده', exact: true }).click();
-  await card.getByRole('button', { name: 'جایگزینی نان سنگک', exact: true }).click();
-  const swap = page.getByRole('dialog', { name: 'جایگزینی غذا' });
-  await swap.locator('.swap-option-v2').first().click();
+  const {dialog:swap,option,label}=await openAvailableSwap(page);
+  await option.click();
   const count = fixture.saved.length;
   fixture.intakeRevision++;
   await swap.getByRole('button', { name: 'تأیید جایگزینی' }).click();
   await expect(page.getByRole('button', { name: 'بازکردن نسخهٔ تازه' })).toBeVisible();
   expect(fixture.saved).toHaveLength(count);
   await page.getByRole('button', { name: 'بازکردن نسخهٔ تازه' }).click();
-  await card.getByRole('button', { name: 'جایگزینی نان سنگک', exact: true }).click();
-  await swap.locator('.swap-option-v2').first().click();
+  await card.getByRole('button', {name:label,exact:true}).click();
+  await option.click();
   await swap.getByRole('button', { name: 'تأیید جایگزینی' }).click();
   await expect(swap).toHaveCount(0);
   expect(fixture.saved).toHaveLength(count + 1);
@@ -786,7 +807,7 @@ test('account saves celery allergy while preserving existing food preferences', 
 
 test('allergy change keeps consumed history but undo and reopening expose only safe prescriptions', async ({ page }) => {
   await page.getByRole('button', { name: 'تغییر وعده', exact: true }).click();
-  await expect(page.locator('#today-panel [data-food-id="sangak_bread"]').first()).toBeVisible();
+  await expect(page.locator('#today-panel :is([data-food-id="sangak_bread"], [data-food-id="whole_grain_toast"])').first()).toBeVisible();
   const consumedMeals: Meal[] = [];
   page.on('request', request => {
     if (request.method() !== 'POST' || !request.url().includes('/api/member')) return;

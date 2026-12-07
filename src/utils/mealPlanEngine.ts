@@ -137,6 +137,16 @@ function isFoodAllowed(food: FoodItem, preferences: DietaryPreferencesJson): boo
   );
 }
 
+const isSnack = (slot: MealSlot) => slot === 'morning_snack' || slot === 'afternoon_snack' || slot === 'night_snack';
+
+// Menu curation rules apply both to catalog recipes and generated substitutions.
+function curatedCombinationAllowed(slot: MealSlot, ids: readonly string[]): boolean {
+  if (ids.includes('mixed_nuts')) return false;
+  if (ids.includes('oats_dry') && ['low_fat_cheese', 'low_fat_yogurt', 'egg_whole', 'egg_white'].some(id => ids.includes(id))) return false;
+  if (isSnack(slot) && ids.includes('low_fat_cheese') && ids.includes('apple')) return false;
+  return slot !== 'breakfast' || !['whole_grain_toast', 'low_fat_milk', 'walnut', 'fresh_cucumber_tomato'].every(id => ids.includes(id));
+}
+
 function isTemplateEligible(
   engine: EngineCatalog, template: MealTemplate,
   preferences: DietaryPreferencesJson,
@@ -153,7 +163,8 @@ function isTemplateEligible(
     template.vegetarianStatusesOnly?.length &&
     !template.vegetarianStatusesOnly.includes(preferences.vegetarianStatus)
   ) return false;
-  return template.slots.every((slotFill) => isFoodAllowed(foodById(engine, slotFill.primaryFoodItemId), preferences));
+  return curatedCombinationAllowed(template.slot, template.slots.map(fill => fill.primaryFoodItemId)) &&
+    template.slots.every((slotFill) => isFoodAllowed(foodById(engine, slotFill.primaryFoodItemId), preferences));
 }
 
 export class MealPlanGenerationError extends Error {
@@ -234,6 +245,7 @@ function range(min: number, max: number, step: number): number[] {
 }
 
 export function isPracticalMeal(slot: MealSlot, components: MealComponent[], complete = true): boolean {
+  if (complete && !curatedCombinationAllowed(slot, components.map(c => c.foodItem.id))) return false;
   if (slot === 'breakfast') {
     // Product serving guardrails for bread-based breakfasts. Evaluate the
     // share only after all ingredients are present in the solver's beam.
@@ -372,7 +384,10 @@ function scoreTotals(actual: MacroVector, target: MacroVector): number {
   );
 }
 
-function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector): ResolvedTemplate {
+function resolveTemplate(
+  engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector,
+  hardMealMass = mealMassLimitGrams(template.slot, slotTargets.kcal),
+): ResolvedTemplate {
   const foods = template.slots.map((slotFill) => foodById(engine, slotFill.primaryFoodItemId));
   const candidateSets = foods.map((food, index) => {
     const fixed = fixedPortion(template, index, food.id);
@@ -453,7 +468,6 @@ function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTarg
     rank: number;
   };
   const BEAM_WIDTH = 120;
-  const hardMealMass = mealMassLimitGrams(template.slot, slotTargets.kcal);
   let beam: BeamState[] = [{
     components: [],
     totals: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
@@ -1082,6 +1096,37 @@ function assertDailyPlanFeasible(options: ResolvedOption[], targets: MacroTarget
   throw new MealPlanFeasibilityError(target, actual);
 }
 
+// Changing one serving at a time can get stuck at the meal's mass limit.
+// Re-solve the same recipe against the day-wide gap with its original limits.
+function repairConstrainedPortions(
+  engine: EngineCatalog, chosen: ResolvedOption[], targets: MacroTargets, slots: readonly MealSlot[],
+): ResolvedOption[] {
+  const total = totalResolvedOptions(chosen);
+  for (const [index, option] of chosen.entries()) {
+    const slot = getSlotTargets(option.slot, targets, slots);
+    const minKcal = slot.kcal * .55;
+    const maxKcal = slot.kcal * 1.35;
+    const own = option.resolved.totals;
+    const adjusted = {
+      kcal: Math.min(maxKcal, Math.max(minKcal, own.kcal + targets.targetCalories - total.kcal)),
+      protein: Math.max(slot.protein * .5, own.protein + targets.proteinGrams - total.protein),
+      carbs: Math.max(0, own.carbs + targets.carbGrams - total.carbs),
+      fat: Math.max(0, own.fat + targets.fatGrams - total.fat),
+    };
+    try {
+      const resolved = resolveTemplate(engine, option.template, adjusted, mealMassLimitGrams(option.slot, slot.kcal));
+      const { kcal, protein } = resolved.totals;
+      if (kcal < minKcal || kcal > maxKcal || !fitsMealProtein(option.slot, protein, slot.protein)) continue;
+      const candidate = [...chosen];
+      candidate[index] = { ...option, resolved };
+      if (isDailyPlanFeasible(candidate, targets)) return candidate;
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes('Could not resolve template'))) throw error;
+    }
+  }
+  return chosen;
+}
+
 function repairMealExperience(
   engine: EngineCatalog, initial: ResolvedOption[], optionsBySlot: ResolvedOption[][],
   targets: MacroTargets, context: MealExperienceContext, date: string, seed: number
@@ -1151,7 +1196,8 @@ function generateDailyMealPlanWithCatalog(
   const postLocked = context.lockedMeals?.find(m=>m.slot==='post_workout');
   if ((isWorkoutDay && (structure?.includePostWorkout ?? true)) || postLocked) {
     const prefs = context.proteinBudgetPreference ?? 'performance';
-    const preferred = prefs === 'performance' ? ['pw_whey_water','pw_chicken_potato','pw_plant_bowl','pw_pea_water'] : ['pw_chicken_potato','pw_plant_bowl','pw_pea_water'];
+    const wholeFoodRecovery = prefs === 'economic' ? ['pw_eggs_potato','pw_chicken_potato'] : ['pw_chicken_potato','pw_eggs_potato'];
+    const preferred = [...(prefs === 'performance' ? ['pw_whey_water'] : []), ...wholeFoodRecovery, 'pw_plant_bowl','pw_pea_water'];
     const eligible = preferred.map(id=>engine.templatesById.get(id)).filter(t=>t && t.slot === 'post_workout' && isTemplateEligible(engine, t,preferences,true));
     const template = eligible.find(t => t && belowWeeklyLimit(t));
     if (!postLocked && !template) {
@@ -1212,6 +1258,9 @@ function generateRegularMealPlan(
     // realism/local meal scores outweigh a tiny daily shortfall. Retry once,
     // with bounded search that prioritizes satisfying the unchanged constraints.
     macroRefined = refineDailyTemplates(engine, macroRefined, optionsBySlot, targets, true);
+    if (!isDailyPlanFeasible(macroRefined, targets)) {
+      macroRefined = repairConstrainedPortions(engine, macroRefined, targets, regularSlots);
+    }
   }
   const qualityRefined = repairDailyQuality(engine, macroRefined, optionsBySlot, targets);
   const refined = repairMealExperience(engine, qualityRefined, optionsBySlot, targets, context, date, seed);
@@ -1728,6 +1777,14 @@ function rebalanceProfessionalMenusWithCatalog(engine:EngineCatalog,source:Profe
 
 /** Options for a printed Pro menu, solved with the same catalog, portions and
  * eligibility rules as the daily engine. Existing B2C generation is unchanged. */
+// Recovery alternatives should not inherit the entire lunch/dinner protein graph.
+function recoverySwapAllowed(original: FoodItem, replacement: FoodItem): boolean {
+  if (original.id === 'chicken_breast') return false;
+  if (original.id === 'egg_whole') return replacement.id === 'egg_white';
+  if (original.swapGroup === 'egg') return false;
+  return !['lean_beef', 'ground_beef_lean', 'grilled_fish'].includes(replacement.id) && replacement.swapGroup !== 'main_protein';
+}
+
 function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal, preferences: DietaryPreferencesJson, workout: boolean, dailyTargets?:MacroTargets,referenceDayCalories?:number): Meal[] {
   const templates = engine.catalog.mealTemplates.filter(t => t.slot === base.slot && isTemplateEligible(engine, t, preferences, workout));
   const target = {kcal:base.totalKcal, protein:base.totalProtein, carbs:base.totalCarbs, fat:base.totalFat};
@@ -1764,9 +1821,10 @@ function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal
     for(const meal of frontier) {
       const template=engine.templatesById.get(meal.templateId.split('~')[0]);
       for(const [index,component] of meal.components.entries()) {
+        if (meal.slot === 'post_workout' && meal.components.some(c => c.foodItem.id === 'egg_whole') && component.foodItem.role === 'starch') continue;
         if(template && meal.slot!=='post_workout' && fixedPortion(template,index,component.foodItem.id)!==undefined) continue;
         const replacements=meal.slot==='post_workout'
-          ? getSubstitutesForWithCatalog(engine,component.foodItem.id).filter(f=>f.id!==component.foodItem.id&&f.role===component.foodItem.role&&isFoodAllowed(f,preferences)&&(isSwapAllowedForMeal(engine,f,meal.slot)||(['protein','starch'].includes(f.role)&&['lunch','dinner'].some(slot=>isSwapAllowedForMeal(engine,f,slot as MealSlot)))))
+          ? getSubstitutesForWithCatalog(engine,component.foodItem.id).filter(f=>f.id!==component.foodItem.id&&f.role===component.foodItem.role&&recoverySwapAllowed(component.foodItem,f)&&isFoodAllowed(f,preferences)&&(isSwapAllowedForMeal(engine,f,meal.slot)||(['protein','starch'].includes(f.role)&&['lunch','dinner'].some(slot=>isSwapAllowedForMeal(engine,f,slot as MealSlot)))))
           : eligibleSwapFoods(engine,component.foodItem,component.foodItem.id,meal.slot,preferences);
         for(const food of replacements) {
           if(meal.components.some(c=>c.foodItem.id===food.id)) continue;

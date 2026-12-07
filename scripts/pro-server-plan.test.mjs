@@ -126,13 +126,19 @@ try{
    if(healthMode==='unchecked-057')return new Response(JSON.stringify({unexpected:true}),{headers:{'Content-Type':'application/json'}});
    return new Response(JSON.stringify({code:'42501',message:'PRO_ACCESS_DENIED'}),{status:403});
   }
+  if(path.endsWith('/pro_service_schema_version')) {
+   assert.equal(new Headers(init.headers).get('apikey'),'private-test-never-expose');
+   if(healthMode==='unknown-schema')return new Response(JSON.stringify({code:'PGRST202'}),{status:404});
+   return Response.json('20261207134000');
+  }
   assert(path.endsWith('/pro_service_status'));
   assert.equal(new Headers(init.headers).get('apikey'),'private-test-never-expose');
   if(healthMode==='bad-key')return new Response(JSON.stringify({message:'invalid api key'}),{status:401});
   if(healthMode==='migration')return new Response(JSON.stringify({message:'missing function',code:'PGRST202'}),{status:404});
   return new Response(JSON.stringify('operations-v2'),{headers:{'Content-Type':'application/json'}});
  };
- const healthy=await proHealth('valid-token');equal(healthy.ready,true);equal(healthy.scope,'server-and-migration');equal(healthy.generationAccess,'057');equal(JSON.stringify(healthy).includes('private-test-never-expose'),false);
+ const healthy=await proHealth('valid-token');equal(healthy.ready,true);equal(healthy.scope,'server-and-migration');equal(healthy.generationAccess,'guarded');equal(healthy.schemaVersion,'20261207134000');equal(JSON.stringify(healthy).includes('private-test-never-expose'),false);
+ healthMode='unknown-schema';equal((await proHealth('valid-token')).schemaVersion,null);
  healthMode='auth-stalled';
  const abort=new AbortController();
  const health=proHealth('valid-token',abort.signal);

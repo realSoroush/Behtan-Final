@@ -48,10 +48,8 @@ export function CaseIntakeForm({
   const patch = (p: Partial<CaseIntake>) =>
     onChange({ ...a, ...p, safety_confirmed: p.safety_confirmed ?? false });
   const result = intakeEligibility(a);
-  const panel = useRef<HTMLFieldSetElement>(null);
   function navigate(next: number) {
     setStep(next);
-    requestAnimationFrame(() => { panel.current?.focus({preventScroll:true}); panel.current?.scrollIntoView({block:'start',behavior:'instant'}); });
   }
   return (
     <div className="pro-intake">
@@ -83,7 +81,7 @@ export function CaseIntakeForm({
           ),
         )}
       </div>
-      <fieldset ref={panel} disabled={disabled} id={`${instance}-panel`} role="tabpanel" aria-labelledby={`${instance}-tab-${step}`} tabIndex={0}>
+      <fieldset disabled={disabled} id={`${instance}-panel`} role="tabpanel" aria-labelledby={`${instance}-tab-${step}`} tabIndex={0}>
         {step === 0 && (
           <div className="pro-form-grid">
             {identity}
