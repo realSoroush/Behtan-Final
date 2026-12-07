@@ -384,7 +384,10 @@ function scoreTotals(actual: MacroVector, target: MacroVector): number {
   );
 }
 
-function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector): ResolvedTemplate {
+function resolveTemplate(
+  engine: EngineCatalog, template: MealTemplate, slotTargets: MacroVector,
+  hardMealMass = mealMassLimitGrams(template.slot, slotTargets.kcal),
+): ResolvedTemplate {
   const foods = template.slots.map((slotFill) => foodById(engine, slotFill.primaryFoodItemId));
   const candidateSets = foods.map((food, index) => {
     const fixed = fixedPortion(template, index, food.id);
@@ -465,7 +468,6 @@ function resolveTemplate(engine: EngineCatalog, template: MealTemplate, slotTarg
     rank: number;
   };
   const BEAM_WIDTH = 120;
-  const hardMealMass = mealMassLimitGrams(template.slot, slotTargets.kcal);
   let beam: BeamState[] = [{
     components: [],
     totals: { kcal: 0, protein: 0, carbs: 0, fat: 0 },
@@ -1094,6 +1096,37 @@ function assertDailyPlanFeasible(options: ResolvedOption[], targets: MacroTarget
   throw new MealPlanFeasibilityError(target, actual);
 }
 
+// Changing one serving at a time can get stuck at the meal's mass limit.
+// Re-solve the same recipe against the day-wide gap with its original limits.
+function repairConstrainedPortions(
+  engine: EngineCatalog, chosen: ResolvedOption[], targets: MacroTargets, slots: readonly MealSlot[],
+): ResolvedOption[] {
+  const total = totalResolvedOptions(chosen);
+  for (const [index, option] of chosen.entries()) {
+    const slot = getSlotTargets(option.slot, targets, slots);
+    const minKcal = slot.kcal * .55;
+    const maxKcal = slot.kcal * 1.35;
+    const own = option.resolved.totals;
+    const adjusted = {
+      kcal: Math.min(maxKcal, Math.max(minKcal, own.kcal + targets.targetCalories - total.kcal)),
+      protein: Math.max(slot.protein * .5, own.protein + targets.proteinGrams - total.protein),
+      carbs: Math.max(0, own.carbs + targets.carbGrams - total.carbs),
+      fat: Math.max(0, own.fat + targets.fatGrams - total.fat),
+    };
+    try {
+      const resolved = resolveTemplate(engine, option.template, adjusted, mealMassLimitGrams(option.slot, slot.kcal));
+      const { kcal, protein } = resolved.totals;
+      if (kcal < minKcal || kcal > maxKcal || !fitsMealProtein(option.slot, protein, slot.protein)) continue;
+      const candidate = [...chosen];
+      candidate[index] = { ...option, resolved };
+      if (isDailyPlanFeasible(candidate, targets)) return candidate;
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes('Could not resolve template'))) throw error;
+    }
+  }
+  return chosen;
+}
+
 function repairMealExperience(
   engine: EngineCatalog, initial: ResolvedOption[], optionsBySlot: ResolvedOption[][],
   targets: MacroTargets, context: MealExperienceContext, date: string, seed: number
@@ -1225,6 +1258,9 @@ function generateRegularMealPlan(
     // realism/local meal scores outweigh a tiny daily shortfall. Retry once,
     // with bounded search that prioritizes satisfying the unchanged constraints.
     macroRefined = refineDailyTemplates(engine, macroRefined, optionsBySlot, targets, true);
+    if (!isDailyPlanFeasible(macroRefined, targets)) {
+      macroRefined = repairConstrainedPortions(engine, macroRefined, targets, regularSlots);
+    }
   }
   const qualityRefined = repairDailyQuality(engine, macroRefined, optionsBySlot, targets);
   const refined = repairMealExperience(engine, qualityRefined, optionsBySlot, targets, context, date, seed);
