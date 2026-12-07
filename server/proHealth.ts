@@ -43,8 +43,13 @@ export async function proHealth(
  }).abortSignal(deadline).retry(false));
  ensureResponse();
  if(guard.error?.code==='PGRST202')return {ready:true,missing:[],scope:'server-and-migration',generationAccess:'legacy'};
- if(guard.error?.code==='42501'&&guard.error.message==='PRO_ACCESS_DENIED')
-  return {ready:true,missing:[],scope:'server-and-migration',generationAccess:'057'};
+ if(guard.error?.code==='42501'&&guard.error.message==='PRO_ACCESS_DENIED') {
+  const schema=await measure('schema-version', () => server.rpc('pro_service_schema_version').abortSignal(deadline).retry(false));
+  ensureResponse();
+  if(schema.error && schema.error.code!=='PGRST202')throw new ProServerError('PRO_CONNECTION_ERROR',503);
+  const schemaVersion=typeof schema.data==='string' && /^\d{14}$/.test(schema.data) ? schema.data : null;
+  return {ready:true,missing:[],scope:'server-and-migration',generationAccess:'guarded',schemaVersion};
+ }
  if(guard.status===401||guard.status===403)throw new ProServerError('PRO_SERVER_CREDENTIAL_INVALID',503);
  throw new ProServerError('PRO_CONNECTION_ERROR',503);
 }

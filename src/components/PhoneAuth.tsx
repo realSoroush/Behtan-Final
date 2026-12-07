@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { useAuth } from '@/hooks/useAuth';
+import { isValidIranPhone, useAuth } from '@/hooks/useAuth';
 import { APP_LOGO_PATH, APP_NAME_FA } from '@/constants/brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import './onboarding/onboarding.css';
@@ -28,6 +28,9 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [captchaError, setCaptchaError] = useState(false);
   const sending = useRef(false);
+  const verifying = useRef(false);
+  const resendTarget = useRef<string | null>(null);
+  const [resendChallenge, setResendChallenge] = useState(false);
   const handleCaptchaToken = useCallback((token: string | null) => {
     setCaptchaToken(token);
     if (token) setCaptchaError(false);
@@ -57,13 +60,13 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
     if (error) clearError();
   };
 
-  const sendCode = async (targetPhone: string) => {
-    if (coolingDown || loading || sending.current) return;
-    if (!captchaToken) { setCaptchaError(true); return; }
+  const sendCode = useCallback(async (targetPhone: string, token = captchaToken) => {
+    if (!isValidIranPhone(targetPhone) || coolingDown || loading || sending.current || verifying.current) return;
+    if (!token) return;
     sending.current = true;
     clearError();
     try {
-      const result = await beginPhoneAuth(targetPhone, captchaToken);
+      const result = await beginPhoneAuth(targetPhone, token);
       setNormalizedPhone(result.normalizedPhone);
       if (result.status === 'otp_required') {
         setOtp('');
@@ -80,27 +83,50 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
       }
     } finally {
       sending.current = false;
+      resendTarget.current = null;
+      setResendChallenge(false);
       setCaptchaToken(null);
       setCaptchaResetKey(value => value + 1);
     }
-  };
+  }, [beginPhoneAuth, captchaToken, clearError, coolingDown, loading]);
 
   const handleStartAuth = () => sendCode(phone);
 
   const handleVerifyOtp = async () => {
+    if (verifying.current || sending.current || otp.length !== 6) return;
+    verifying.current = true;
+    resendTarget.current = null;
+    setResendChallenge(false);
+    setCaptchaToken(null);
     clearError();
     try {
       await verifyPhoneOtp(normalizedPhone || phone, otp);
       // Root App observes the resulting session; this child does not force a route.
     } catch {
       // useAuth owns the user-facing error message.
+    } finally {
+      verifying.current = false;
     }
   };
 
-  const handleResend = () => sendCode(normalizedPhone || phone);
+  const handleResend = () => {
+    if (coolingDown || loading || resendTarget.current) return;
+    clearError();
+    resendTarget.current = normalizedPhone || phone;
+    setResendChallenge(true);
+    retryCaptcha();
+  };
+  useEffect(() => {
+    const target = resendTarget.current;
+    if (resendChallenge && target && captchaToken) void sendCode(target, captchaToken);
+  }, [resendChallenge, captchaToken, sendCode]);
 
   const handleChangePhone = () => {
     clearError();
+    resendTarget.current = null;
+    setResendChallenge(false);
+    setCaptchaToken(null);
+    retryCaptcha();
     setStep('phone');
     setOtp('');
     setNormalizedPhone('');
@@ -235,18 +261,19 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
           </div>
         )}
 
-        <div className="mb-4">
+        {(step === 'phone' || resendChallenge) && <div className="mb-4">
           <TurnstileWidget
             resetKey={captchaResetKey}
             onToken={handleCaptchaToken}
             onError={handleCaptchaError}
           />
+          {!captchaToken && !captchaError && isValidIranPhone(normalizedPhone || phone) && !loading && <p role="status" className="text-xs text-neutral-500">در حال تأیید امنیتی…</p>}
           {captchaError && !captchaToken && (
             <button type="button" className="mt-1 text-sm underline" onClick={retryCaptcha}>
               بارگذاری دوبارهٔ تأیید امنیتی
             </button>
           )}
-        </div>
+        </div>}
 
         {error && (
           <div role="alert"
@@ -261,12 +288,12 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
           <p role="status" className="mb-2 text-sm">تلاش دوباره پس از {resendSeconds.toLocaleString('fa-IR')} ثانیه</p>
         )}
         {step === 'phone' ? (
-          <Button onClick={handleStartAuth} loading={loading} disabled={!phone.trim() || !captchaToken || coolingDown}>
+          <Button onClick={handleStartAuth} loading={loading} disabled={!isValidIranPhone(phone) || !captchaToken || coolingDown}>
             {loading ? 'در حال ارسال...' : 'ارسال کد تأیید ←'}
           </Button>
         ) : (
           <>
-            <Button onClick={handleVerifyOtp} loading={loading} disabled={otp.length !== 6}>
+            <Button onClick={handleVerifyOtp} loading={loading} disabled={otp.length !== 6 || (resendChallenge && loading)}>
               {loading ? 'در حال تأیید...' : 'تأیید و ورود ←'}
             </Button>
 
@@ -282,10 +309,10 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
               <button
                 type="button"
                 onClick={handleResend}
-                disabled={loading || resendSeconds > 0}
+                disabled={loading || resendChallenge || resendSeconds > 0}
                 className="text-primary-600 dark:text-primary-400 disabled:text-neutral-400 dark:disabled:text-neutral-600"
               >
-                {resendSeconds > 0 ? `ارسال مجدد (${resendSeconds})` : 'ارسال مجدد کد'}
+                {resendSeconds > 0 ? `ارسال مجدد (${resendSeconds.toLocaleString('fa-IR')})` : resendChallenge ? 'در انتظار تأیید امنیتی…' : 'ارسال مجدد کد'}
               </button>
             </div>
           </>

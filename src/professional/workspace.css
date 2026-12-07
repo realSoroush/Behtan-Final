@@ -131,8 +131,8 @@
 .pro-shell .pro-record-workspace :is(input:not([type="checkbox"]),select,textarea) { border-color: var(--pro-line); border-radius: 9px; background: var(--pro-field); color: var(--pro-ink); font-size: 13px; padding: 12px 14px; min-height: 48px; }
 .pro-shell .pro-record-workspace :is(input,textarea)::placeholder { color: var(--pro-soft); opacity: .8; }
 .pro-shell .pro-record-workspace :is(input,select,textarea):disabled { cursor: not-allowed; }
-.pro-shell .pro-check-grid { gap: 10px; }
-.pro-shell .pro-check-grid label { background: var(--pro-field); border: 1px solid var(--pro-line); padding: 12px; border-radius: 9px; }
+.pro-shell .pro-record-workspace .pro-check-grid { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
+.pro-shell .pro-check-grid label { background: var(--pro-field); border: 1px solid var(--pro-line); padding: 6px 12px; border-radius: 9px; min-height: 44px; cursor: pointer; }
 .pro-shell .pro-check-grid label:has(input:checked) { border-color: var(--pro-green); background: var(--pro-tint); }
 .pro-shell input[type="checkbox"] { accent-color: var(--pro-green); }
 .pro-shell .pro-confirm { padding: 20px 0; font-weight: 700; }
@@ -242,8 +242,7 @@
   .pro-shell .pro-intake .pro-form-grid { grid-template-columns: minmax(0,1fr); gap: 20px; }
   .pro-shell .pro-record-workspace :is(input:not([type="checkbox"]),select,textarea) { font-size: 16px; }
   .pro-shell .pro-record-workspace .pro-search-bar input { font-size: 16px; }
-  .pro-shell .pro-record-workspace .pro-check-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pro-shell .pro-check-grid label { font-size: 10px; padding: 10px 8px; }
+  .pro-shell .pro-check-grid label { font-size: 12px; padding: 6px 9px; }
   .pro-intake-navigation > span { font-size: 9px; }
   .pro-shell .pro-intake-navigation button { padding-inline: 0; }
   .pro-shell .pro-save-bar { align-items: center; gap: 12px; }
@@ -274,7 +273,7 @@
  .pro-intake-navigation>span:not(.pro-last-step){display:none}
  .pro-intake-navigation button{min-height:48px;flex:1;justify-content:center}
  .pro-intake input:not([type=checkbox]),.pro-intake textarea{font-size:16px}
- .pro-intake .pro-check-grid label{min-height:48px;align-items:center;line-height:1.8}
+ .pro-intake .pro-check-grid label{align-items:center;line-height:1.8}
  .pro-intake .pro-form-grid{grid-template-columns:minmax(0,1fr)}
  .pro-shell .pro-detail-heading{align-items:start;gap:10px;flex-wrap:wrap}
  .pro-shell .pro-detail-heading .pro-back{min-height:44px}

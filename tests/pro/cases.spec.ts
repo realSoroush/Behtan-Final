@@ -379,3 +379,56 @@ test('selected meal structure reaches the generated, saved and printed Pro plan'
  await expect(popup.locator('.meal-table')).toHaveCount(state.plans[0].plan.days.length*3);
  await popup.close();
 });
+
+test('expiry is visible and links to the subscription page', async ({page}) => {
+  await setup(page, {existing:true});
+  const now = new Date('2026-12-07T12:00:00Z');
+  await page.clock.setFixedTime(new Date('2026-11-27T12:00:00Z'));
+  await page.route('**/rest/v1/rpc/pro_workspace_status', route => route.fulfill({json:{
+    can_write:false,source:'admin',expires_at:'2026-12-06T12:00:00Z',case_limit:200,case_count:1,
+    modules:{nutrition:true,training:true,body:true},
+  }}));
+  await page.goto('/?view=cases');
+  const notice=page.getByRole('complementary',{name:'وضعیت اشتراک'});
+  await expect(notice).toContainText('۹ روز تا پایان اشتراک فضای کاری');
+  await page.clock.setFixedTime(now);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(notice).toContainText('اشتراک فضای کاری به پایان رسیده');
+  await notice.getByRole('button',{name:'مدیریت اشتراک'}).click();
+  await expect(page.getByRole('heading',{name:'اشتراک و ظرفیت',exact:true})).toBeVisible();
+});
+
+test('intake tab changes do not scroll the page', async ({page}) => {
+  await setup(page, {existing:true});
+  await page.goto('/?view=cases');
+  await page.getByRole('button',{name:'بازکردن پرونده',exact:true}).click();
+  const tab=page.getByRole('tab',{name:/ترجیحات غذایی/});
+  await tab.click({trial:true});
+  const before=await page.evaluate(()=>window.scrollY);
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected','true');
+  await expect(page.getByText('حساسیت غذایی',{exact:true})).toBeAttached();
+  expect(await page.evaluate(()=>window.scrollY)).toBe(before);
+});
+
+test('background workspace refresh keeps the overview visible and shows a toast on failure', async ({page}) => {
+  await setup(page, {existing:true});
+  await page.clock.setFixedTime(new Date('2026-12-07T12:00:00Z'));
+  await page.goto('/');
+  await expect(page.getByText('مراجعان اخیر',{exact:true})).toBeVisible();
+  await expect(page.getByText('در حال دریافت فضای کاری…',{exact:true})).toHaveCount(0);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/rest/v1/rpc/pro_pilot_status', async route => {
+    await pending;
+    await route.fulfill({status:503,json:{message:'PRO_CONNECTION_ERROR'}});
+  });
+  await page.clock.setFixedTime(new Date('2026-12-07T12:02:00Z'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('مراجعان اخیر',{exact:true})).toBeVisible();
+  await expect(page.getByText('در حال دریافت فضای کاری…',{exact:true})).toHaveCount(0);
+  release();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button',{name:'بستن پیام خطا'}).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

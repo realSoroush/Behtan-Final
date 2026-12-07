@@ -142,7 +142,7 @@ const isSnack = (slot: MealSlot) => slot === 'morning_snack' || slot === 'aftern
 // Menu curation rules apply both to catalog recipes and generated substitutions.
 function curatedCombinationAllowed(slot: MealSlot, ids: readonly string[]): boolean {
   if (ids.includes('mixed_nuts')) return false;
-  if (ids.includes('oats_dry') && (ids.includes('low_fat_cheese') || ids.includes('low_fat_yogurt'))) return false;
+  if (ids.includes('oats_dry') && ['low_fat_cheese', 'low_fat_yogurt', 'egg_whole', 'egg_white'].some(id => ids.includes(id))) return false;
   if (isSnack(slot) && ids.includes('low_fat_cheese') && ids.includes('apple')) return false;
   return slot !== 'breakfast' || !['whole_grain_toast', 'low_fat_milk', 'walnut', 'fresh_cucumber_tomato'].every(id => ids.includes(id));
 }
@@ -1163,7 +1163,8 @@ function generateDailyMealPlanWithCatalog(
   const postLocked = context.lockedMeals?.find(m=>m.slot==='post_workout');
   if ((isWorkoutDay && (structure?.includePostWorkout ?? true)) || postLocked) {
     const prefs = context.proteinBudgetPreference ?? 'performance';
-    const preferred = prefs === 'performance' ? ['pw_whey_water','pw_chicken_potato','pw_eggs_potato','pw_plant_bowl','pw_pea_water'] : ['pw_chicken_potato','pw_eggs_potato','pw_plant_bowl','pw_pea_water'];
+    const wholeFoodRecovery = prefs === 'economic' ? ['pw_eggs_potato','pw_chicken_potato'] : ['pw_chicken_potato','pw_eggs_potato'];
+    const preferred = [...(prefs === 'performance' ? ['pw_whey_water'] : []), ...wholeFoodRecovery, 'pw_plant_bowl','pw_pea_water'];
     const eligible = preferred.map(id=>engine.templatesById.get(id)).filter(t=>t && t.slot === 'post_workout' && isTemplateEligible(engine, t,preferences,true));
     const template = eligible.find(t => t && belowWeeklyLimit(t));
     if (!postLocked && !template) {
@@ -1740,6 +1741,14 @@ function rebalanceProfessionalMenusWithCatalog(engine:EngineCatalog,source:Profe
 
 /** Options for a printed Pro menu, solved with the same catalog, portions and
  * eligibility rules as the daily engine. Existing B2C generation is unchanged. */
+// Recovery alternatives should not inherit the entire lunch/dinner protein graph.
+function recoverySwapAllowed(original: FoodItem, replacement: FoodItem): boolean {
+  if (original.id === 'chicken_breast') return false;
+  if (original.id === 'egg_whole') return replacement.id === 'egg_white';
+  if (original.swapGroup === 'egg') return false;
+  return !['lean_beef', 'ground_beef_lean', 'grilled_fish'].includes(replacement.id) && replacement.swapGroup !== 'main_protein';
+}
+
 function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal, preferences: DietaryPreferencesJson, workout: boolean, dailyTargets?:MacroTargets,referenceDayCalories?:number): Meal[] {
   const templates = engine.catalog.mealTemplates.filter(t => t.slot === base.slot && isTemplateEligible(engine, t, preferences, workout));
   const target = {kcal:base.totalKcal, protein:base.totalProtein, carbs:base.totalCarbs, fat:base.totalFat};
@@ -1776,9 +1785,10 @@ function getProfessionalMealOptionsWithCatalog(engine: EngineCatalog, base: Meal
     for(const meal of frontier) {
       const template=engine.templatesById.get(meal.templateId.split('~')[0]);
       for(const [index,component] of meal.components.entries()) {
+        if (meal.slot === 'post_workout' && meal.components.some(c => c.foodItem.id === 'egg_whole') && component.foodItem.role === 'starch') continue;
         if(template && meal.slot!=='post_workout' && fixedPortion(template,index,component.foodItem.id)!==undefined) continue;
         const replacements=meal.slot==='post_workout'
-          ? getSubstitutesForWithCatalog(engine,component.foodItem.id).filter(f=>f.id!==component.foodItem.id&&f.role===component.foodItem.role&&isFoodAllowed(f,preferences)&&(isSwapAllowedForMeal(engine,f,meal.slot)||(['protein','starch'].includes(f.role)&&['lunch','dinner'].some(slot=>isSwapAllowedForMeal(engine,f,slot as MealSlot)))))
+          ? getSubstitutesForWithCatalog(engine,component.foodItem.id).filter(f=>f.id!==component.foodItem.id&&f.role===component.foodItem.role&&recoverySwapAllowed(component.foodItem,f)&&isFoodAllowed(f,preferences)&&(isSwapAllowedForMeal(engine,f,meal.slot)||(['protein','starch'].includes(f.role)&&['lunch','dinner'].some(slot=>isSwapAllowedForMeal(engine,f,slot as MealSlot)))))
           : eligibleSwapFoods(engine,component.foodItem,component.foodItem.id,meal.slot,preferences);
         for(const food of replacements) {
           if(meal.components.some(c=>c.foodItem.id===food.id)) continue;

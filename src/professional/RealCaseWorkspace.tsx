@@ -44,6 +44,7 @@ const today = () =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+import { WorkspaceErrorToast } from './WorkspaceNotice';
 export function RealCaseWorkspace({
   org,
   roles,
@@ -51,6 +52,7 @@ export function RealCaseWorkspace({
   onDirty,
   navigate,
   initialCase,
+  onStatus,
 }: {
   org: string;
   roles: ProRole[];
@@ -58,7 +60,11 @@ export function RealCaseWorkspace({
   navigate: (view: ProView, target?: string) => void;
   initialCase: string | null;
   onDirty?: (value:boolean)=>void;
+  onStatus?: (org: string, status: WorkspaceStatus) => void;
 }) {
+  const loaded = useRef(false);
+  const [refreshError, setRefreshError] = useState('');
+  const dismissRefreshError = useCallback(() => setRefreshError(''), []);
   const [rows, setRows] = useState<CaseSummary[]>([]),
     [selected, setSelected] = useState(initialCase),
     [recent, setRecent] = useState<CaseSummary[]>([]),
@@ -82,22 +88,30 @@ export function RealCaseWorkspace({
     setBusy(true);
     setError("");
     try {
-      const [data, status] = await Promise.all([
+      const accessRequest = realCaseApi.status(org).then(status => {
+        if (seq.current !== n) return;
+        setAccess(status);
+        onStatus?.(org, status);
+      });
+      const [data] = await Promise.all([
         canBrowse ? realCaseApi.list(org, visibleQuery, visiblePage, visibleArchive) : Promise.resolve({ rows: [], total: 0 }),
-        realCaseApi.status(org),
+        accessRequest,
       ]);
       if (seq.current === n) {
         setRows(data.rows);
         setTotal(data.total);
-        setAccess(status);
+        loaded.current = true;
         if (!visibleQuery && visiblePage === 0 && !visibleArchive) setRecent(data.rows.slice(0, 3));
       }
     } catch (e) {
-      if (seq.current === n) setError(message(e));
+      if (seq.current === n) {
+        if (loaded.current) setRefreshError(message(e));
+        else setError(message(e));
+      }
     } finally {
       if (seq.current === n) setBusy(false);
     }
-  }, [org, canBrowse, visibleQuery, visiblePage, visibleArchive]);
+  }, [org, canBrowse, visibleQuery, visiblePage, visibleArchive, onStatus]);
   useEffect(() => {
     void load();
     const requests = seq;
@@ -130,9 +144,10 @@ export function RealCaseWorkspace({
     if(!archiveKeys.current.has(request))archiveKeys.current.set(request,crypto.randomUUID());
     setBusy(true);setError('');try{await realCaseApi.archive(org,row.id,row.archive_revision??0,next,archiveKeys.current.get(request)!);await load();}catch(e){setError(message(e));}finally{setBusy(false);}
   }
+  const refreshToast = <WorkspaceErrorToast message={refreshError} dismiss={dismissRefreshError} />;
   const overview = overviewView && (
-    <StudioOverview status={access} recent={canBrowse ? recent : []} busy={busy} error={error}
-      canCreate={canCreate} navigate={navigate} retry={() => void load()} />
+    <>{refreshToast}<StudioOverview status={access} recent={canBrowse ? recent : []} busy={busy} error={error}
+      canCreate={canCreate} navigate={navigate} retry={() => void load()} /></>
   );
   if (!canBrowse) {
     return overview || (
@@ -146,7 +161,7 @@ export function RealCaseWorkspace({
       <>
         {overview}
         <div hidden={overviewView}>
-          <RealCaseDetail key={selected} org={org} view={view} onDirty={onDirty}
+          <RealCaseDetail key={selected} org={org} view={view} onDirty={onDirty} onStatus={onStatus}
             initialId={selected === "new" ? null : selected}
             onBack={() => { setSelected(null); void load(); }} />
         </div>
@@ -196,7 +211,8 @@ export function RealCaseWorkspace({
           {error}<button type="button" onClick={() => void load()}><RefreshCw size={16} />تلاش مجدد</button>
         </p>
       )}
-      {busy && <AppLoading label="در حال دریافت پرونده‌ها…" />}
+      {refreshToast}
+      {busy && !loaded.current && <AppLoading label="در حال دریافت پرونده‌ها…" />}
       {!busy && !error && !rows.length && (
         <div className="pro-empty pro-directory-empty"><span className="pro-empty-icon"><FolderHeart size={30} /></span><h3>{query ? 'پرونده‌ای پیدا نشد' : archivedOnly ? 'بایگانی خالی است' : 'پروندهٔ فعالی وجود ندارد'}</h3><p>{query ? 'نام یا شماره را دوباره بررسی کنید.' : archivedOnly ? 'پرونده‌های بایگانی‌شده اینجا نمایش داده می‌شوند.' : 'برای شروع، اولین مراجع را با «پرونده جدید» ثبت کنید.'}</p></div>
       )}
@@ -222,12 +238,14 @@ function RealCaseDetail({
   onBack,
   view,
   onDirty,
+  onStatus,
 }: {
   org: string;
   initialId: string | null;
   onBack: () => void;
   view: string;
   onDirty?: (value:boolean)=>void;
+  onStatus?: (org: string, status: WorkspaceStatus) => void;
 }) {
   const [authoredDirty,setAuthoredDirty]=useState(false),[trainingDirty,setTrainingDirty]=useState(false);
   const [authoredArchiveVersion,setAuthoredArchiveVersion]=useState(0);
@@ -294,6 +312,10 @@ function RealCaseDetail({
     if(view==='history')document.getElementById('pro-saved-programs')?.scrollIntoView({block:'start'});
   },[id,saved,locked,view]);
 
+  const publishAccess = useCallback((status: WorkspaceStatus) => {
+    setAccess(status);
+    onStatus?.(org, status);
+  }, [org, onStatus]);
   const hydrate = useCallback(
     async (record: string) => {
       const [c, h, p, status] = await Promise.all([
@@ -308,17 +330,17 @@ function RealCaseDetail({
       setForm(c.answers);
       setSaved(JSON.stringify(c.answers));
       setHistory(h.rows);setHistoryTotal(h.total);setHistoryPage(0);
-      setPlans(p.rows);setPlansTotal(p.total);setPlansPage(0);setAccess(status);
+      setPlans(p.rows);setPlansTotal(p.total);setPlansPage(0);publishAccess(status);
       setLocked(false);
       setConnectionWarning(false);
       setStale(false);
       saveRequest.current = null;
     },
-    [org],
+    [org, publishAccess],
   );
   useEffect(() => {
     mounted.current = true;
-    if (!initialId) void realCaseApi.status(org).then(x=>{if(mounted.current)setAccess(x);}).catch(e=>{if(mounted.current)setError(message(e));});
+    if (!initialId) void realCaseApi.status(org).then(x=>{if(mounted.current)publishAccess(x);}).catch(e=>{if(mounted.current)setError(message(e));});
     if (initialId) {
       setBusy(true);
       void hydrate(initialId)
@@ -335,7 +357,7 @@ function RealCaseDetail({
     return () => {
       mounted.current = false;
     };
-  }, [initialId, hydrate, org]);
+  }, [initialId, hydrate, org, publishAccess]);
   const lockCase = useCallback(() => {
     setLocked(true);setScanOpen(false);setPreviewOpen(false);setTrainingOpen(false);setAuthoredOpen(false);
     saveRequest.current = null;
@@ -357,7 +379,7 @@ function RealCaseDetail({
       try {
         const [c,status] = await Promise.all([realCaseApi.getRevision(org,id),realCaseApi.status(org)]);
         if (active) {
-          setAccess(status);setArchived(Boolean(c.archived_at));
+          publishAccess(status);setArchived(Boolean(c.archived_at));
           setConnectionWarning(false);
           if (c.revision !== revision) setStale(true);
         }
@@ -386,7 +408,7 @@ function RealCaseDetail({
       document.removeEventListener("visibilitychange", visible);
       window.clearInterval(t);
     };
-  }, [id, org, revision, lockCase]);
+  }, [id, org, revision, lockCase, publishAccess]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty) {

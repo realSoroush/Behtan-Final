@@ -32,11 +32,11 @@ export function ProServiceCheck() {
       if (!body.ready) {
         setResult('تنظیمات سرور Pro ناقص است: ' + (body.missing ?? []).join('، ') + '؛ پس از ثبت تنظیمات، Redeploy کنید.');
       } else if (body.generationAccess === 'legacy') {
-        setResult('سرویس در دسترس است. مسیر مایگریشن ۰۵۷ هنوز در API دیتابیس پیدا نشد و ساخت برنامه از مسیر قبلی انجام می‌شود.');
-      } else if (body.generationAccess === '057') {
-        setResult('مسیر ساخت برنامه و کنترل دسترسی مایگریشن ۰۵۷ در دسترس‌اند.');
+        setResult('سرویس پاسخ می‌دهد. مسیر جدید کنترل دسترسی در دیتابیس پیدا نشد.');
+      } else if (typeof body.schemaVersion === 'string' && /^\d{14}$/.test(body.schemaVersion)) {
+        setResult('سرویس ساخت برنامه و کنترل دسترسی آماده‌اند. نسخهٔ ثبت‌شدهٔ دیتابیس ' + body.schemaVersion + ' است.');
       } else {
-        setResult('سرویس و نسخه دیتابیس در دسترس‌اند؛ اکنون ساخت برنامه را امتحان کنید.');
+        setResult('سرویس ساخت برنامه آماده است. شمارهٔ نسخه هنوز از دیتابیس گزارش نمی‌شود.');
       }
     } catch (error) {
       const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.message === 'PRO_REQUEST_TIMEOUT');

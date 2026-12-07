@@ -89,6 +89,8 @@ for (const day of pdfCase.days) {
   assert(snack.options.some(m=>!describeProfessionalRecipe(m).usesPowder),'A morning snack without protein powder is available');
 }
 const postWorkout=pdfCase.days[1].slots.find(s=>s.slot==='post_workout');
+assert(postWorkout.options.every(meal=>meal.components.every(c=>!['lean_beef','ground_beef_lean','grilled_fish'].includes(c.foodItem.id))),
+  'Automatic recovery meals do not use general lunch and dinner proteins');
 assert(new Set(postWorkout.options.map(m=>describeProfessionalRecipe(m).primaryProtein).filter(Boolean)).size>=2,
   'Post-workout alternatives vary the whole-food protein');
 
@@ -141,7 +143,7 @@ assert(referencedHtml.includes('&lt;source&gt;')&&!referencedHtml.includes('<sou
 assert(!pdfHtml.includes('مرجع دستورهای پخت'),'Legacy plans print without source placeholders');
 const sections=nutritionMealSections(pdfCase);
 assert.equal(sections.length,7);
-assert(sections.filter(section=>section.groups.some(group=>!group.label)).length>=3,'Routine meals are shared where feasible');
+assert(sections.filter(section=>section.groups.some(group=>!group.label)).length>=2,'Compatible routine meals are still shared across both valid days');
 assert.equal(sections.find(section=>section.slot==='post_workout').groups[0].label,'فقط روزهای تمرین');
 assert.equal(nutritionTargetRows(pdfCase.days).length,1);
 assert.equal((pdfHtml.match(/class="meal-table"/g)||[]).length,7);

@@ -71,9 +71,9 @@ export function ProOnboarding({
   };
   return (
     <section className="pro-empty pro-panel space-y-5">
-      <h1 className="text-2xl font-bold">فضای کاری خودت را بساز</h1>
+      <h1 className="text-2xl font-bold">{existing ? "تمدید یا تغییر اشتراک" : "فضای کاری خودت را بساز"}</h1>
       <p>
-        {profile.full_name}، مشخصات حرفه‌ای شما ثبت شده است. اشتراک مناسب خود را انتخاب کنید.
+        {existing ? "پلن و مدت اشتراک را انتخاب کنید." : `${profile.full_name}، مشخصات حرفه‌ای شما ثبت شده است. اشتراک مناسب خود را انتخاب کنید.`}
       </p>
       {error && <p role="alert">{error}</p>}
       <>
@@ -128,7 +128,7 @@ export function ProOnboarding({
               ? "در حال ثبت…"
               : code === "trial"
                 ? "ساخت پنل آزمایشی"
-                : "پرداخت و ساخت پنل"}
+                : existing ? "ادامه به پرداخت" : "پرداخت و ساخت پنل"}
           </button>
       </>
     </section>

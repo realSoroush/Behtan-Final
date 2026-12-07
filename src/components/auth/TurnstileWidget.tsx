@@ -65,11 +65,16 @@ export function TurnstileWidget({ resetKey, onToken, onError }: {
         theme: 'auto',
         language: 'fa',
         size: 'flexible',
+        appearance: 'interaction-only',
         action: 'request_phone_otp',
         callback: (token: string) => { if (!disposed) onToken(token); },
         'expired-callback': () => { if (!disposed) onToken(null); },
         'timeout-callback': () => { if (!disposed) { onToken(null); onError(); } },
-        'error-callback': () => { if (!disposed) { onToken(null); onError(); } },
+        'error-callback': (code: string) => {
+          if (disposed) return;
+          if (/^\d{6}$/.test(code)) console.warn('[turnstile]', code);
+          onToken(null); onError();
+        },
       });
     }).catch(() => { if (!disposed) onError(); });
     return () => {
@@ -78,5 +83,5 @@ export function TurnstileWidget({ resetKey, onToken, onError }: {
     };
   }, [siteKey, resetKey, onToken, onError]);
 
-  return <div ref={container} className="min-h-[65px] w-full overflow-hidden" aria-label="تأیید امنیتی" />;
+  return <div ref={container} className="w-full overflow-hidden" aria-label="تأیید امنیتی" />;
 }

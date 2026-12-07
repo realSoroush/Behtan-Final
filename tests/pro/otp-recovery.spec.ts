@@ -35,3 +35,38 @@ test('OTP recovers from a CAPTCHA script outage and throttles repeated SMS reque
   expect(scriptAttempts).toBe(2);
   expect(smsAttempts).toBe(1);
 });
+
+test('entering and correcting the SMS code never rerenders the CAPTCHA', async ({ page }) => {
+  let sends = 0;
+  let attempts = 0;
+  await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js*', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.turnstile = { render(element, options) {
+      element.dataset.challenge = 'active';
+      queueMicrotask(() => options.callback('synthetic-otp-challenge'));
+      return 'widget';
+    }, remove() {} };`,
+  }));
+  await page.route('**/auth/v1/otp', route => {
+    sends++;
+    expect(route.request().postDataJSON().gotrue_meta_security.captcha_token).toBe('synthetic-otp-challenge');
+    return route.fulfill({ json: {} });
+  });
+  await page.route('**/auth/v1/verify', route => {
+    attempts++;
+    expect(route.request().postDataJSON().token).toBe('123456');
+    expect(route.request().postDataJSON().gotrue_meta_security?.captcha_token).toBeUndefined();
+    return route.fulfill({ status: 403, json: { code: 'otp_expired', msg: 'Synthetic invalid code' } });
+  });
+  await page.goto('/');
+  await page.getByLabel('شماره موبایل', { exact: true }).fill('۰۹۱۲۳۴۵۶۷۸۹');
+  await page.getByRole('button', { name: /ارسال کد تأیید/ }).click();
+  await expect(page.getByLabel('کد تأیید')).toBeFocused();
+  await expect(page.locator('[data-challenge]')).toHaveCount(0);
+  await page.getByLabel('کد تأیید').fill('۱۲۳۴۵۶');
+  await page.getByRole('button', { name: /تأیید و ورود/ }).click();
+  await expect(page.getByRole('alert')).toContainText('کد تأیید صحیح نیست');
+  await expect(page.locator('[data-challenge]')).toHaveCount(0);
+  expect(sends).toBe(1);
+  expect(attempts).toBe(1);
+});

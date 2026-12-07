@@ -19,6 +19,11 @@ try {
   await db.exec(await sql("migrations/20261105094021_047_egg_sesame_allergen_safety.sql"));
   await db.exec(await sql('migrations/20261207120000_064_pro_meal_curation.sql'));
   const rows = table => db.query(`select * from public.${table}`).then(result => result.rows);
+  await db.exec(await sql('migrations/20261207134000_065_pro_service_and_meal_options.sql'));
+  const schemaVersion = async () => (await db.query('select public.pro_service_schema_version() as version')).rows[0].version;
+  assert.equal(await schemaVersion(), '20261207134000');
+  await db.exec("create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text); insert into supabase_migrations.schema_migrations values ('20261208000000')");
+  assert.equal(await schemaVersion(), '20261208000000');
   const foodRows = await rows('food_items');
   assert.equal(foodRows.find(food => food.id === 'mixed_nuts').is_active, false);
   const catalog = buildNutritionCatalog({foodRows, substituteRows:await rows('food_substitutes'),
@@ -26,6 +31,7 @@ try {
   const eggPotato = catalog.mealTemplates.find(template => template.id === 'pw_eggs_potato');
   assert(eggPotato.isWorkoutDayOnly);
   assert.deepEqual(eggPotato.slots.map(slot => [slot.primaryFoodItemId, slot.fixedUnits]), [['egg_whole',2],['boiled_potato',1]]);
+  assert.equal(catalog.mealTemplates.find(template => template.id === 'dn_eggs_potato_salad').slot, 'dinner');
   const engine = createMealPlanEngine(catalog);
   const preferences = {vegetarianStatus:'none', allergies:[]};
   const targets = calculateMacros(2150, 85, 'weight_loss', 178);
@@ -33,6 +39,11 @@ try {
   const post = plan.meals.find(meal => meal.slot === 'post_workout');
   assert(engine.getProfessionalMealOptions(post, preferences, true).some(meal => meal.templateId === eggPotato.id));
   assert(!engine.getProfessionalMealOptions(post, {...preferences,allergies:['egg']}, true).some(meal => meal.templateId === eggPotato.id));
+  assert(engine.getProfessionalMealOptions(post, preferences, true).every(meal => meal.components.every(c=>
+    !['ground_beef_lean','lean_beef','grilled_fish'].includes(c.foodItem.id))));
+  const economic = engine.generateDailyMealPlan(targets, 85, preferences, true, '2026-12-07', {proteinBudgetPreference:'economic'});
+  assert.equal(economic.meals.find(meal=>meal.slot==='post_workout').templateId, eggPotato.id);
+
   const meal = (slot, ...ids) => isPracticalMeal(slot, ids.map(id => ({foodItem:catalog.foods.find(food => food.id === id),grams:30,kcal:70,units:1})));
   assert(!meal('breakfast','whole_grain_toast','low_fat_milk','walnut','fresh_cucumber_tomato'));
   assert(!meal('afternoon_snack','low_fat_cheese','apple'));

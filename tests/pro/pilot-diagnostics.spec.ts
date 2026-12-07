@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { setup } from './real-fixture';
 
-test('pilot reports safe timings and distinguishes migration 057 readiness', async ({ page }) => {
+test('pilot reports safe timings and the applied schema version', async ({ page }) => {
   const requestId = 'f6bbe9f8-5865-4ba3-9b1b-117ce3afb0bc';
   await setup(page, { existing: true });
   await page.route('**/api/pro-plan', route => {
     if (route.request().method() === 'GET')
-      return route.fulfill({ json: { ready: true, missing: [], generationAccess: '057' } });
+      return route.fulfill({ json: { ready: true, missing: [], generationAccess: 'guarded', schemaVersion: '20261207134000' } });
     return route.fulfill({
       status: 422,
       headers: { 'X-Request-Id': requestId, 'Server-Timing': 'auth;dur=3, total;dur=91' },
@@ -19,7 +19,7 @@ test('pilot reports safe timings and distinguishes migration 057 readiness', asy
   await expect(page.getByRole('alert').filter({ hasText: requestId })).toBeVisible();
   await page.getByText('بررسی فنی سرویس ساخت برنامه', { exact: true }).click();
   await page.getByRole('button', { name: 'بررسی سرویس ساخت برنامه', exact: true }).click();
-  await expect(page.getByText(/مایگریشن ۰۵۷ در دسترس‌اند/)).toBeVisible();
+  await expect(page.getByText(/نسخهٔ ثبت‌شدهٔ دیتابیس 20261207134000/)).toBeVisible();
   await page.getByRole('button', { name: 'نمایش گزارش زمان‌بندی', exact: true }).click();
   const field = page.getByRole('textbox', { name: 'گزارش زمان‌بندی پایلوت' });
   const payload = JSON.parse(await field.inputValue());

@@ -190,28 +190,34 @@ export function selectProfessionalMenus(pools:MenuDay['slots'],targets:MacroTarg
   return null;
 }
 
-/** Improve fruit and fiber only after finding a complete feasible menu set.
- * Do not let a snack preference prune candidates during the bounded search. */
-function preferFruitInFeasibleMenus(slots: MenuDay['slots'], pools: MenuDay['slots'], targets: MacroTargets, shared: ReadonlySet<MealSlot>) {
+/** Prefer familiar recovery and higher-fiber snacks after finding a feasible set. */
+function preferPracticalOptions(slots: MenuDay['slots'], pools: MenuDay['slots'], targets: MacroTargets, shared: ReadonlySet<MealSlot>) {
   const fruitGrams = (meal: Meal) => meal.components.reduce((grams, component) =>
     grams + (component.foodItem.swapGroup === 'fresh_fruit' ? component.grams : 0), 0);
+  const eggsAndPotato = (meal: Meal) => meal.components.some(c => c.foodItem.id === 'egg_whole') &&
+    meal.components.some(c => c.foodItem.id === 'boiled_potato');
   const result = slots.map(slot => ({...slot, options: [...slot.options]}));
   for (const [index, slot] of result.entries()) {
-    if (shared.has(slot.slot) || !['morning_snack', 'afternoon_snack', 'night_snack'].includes(slot.slot)) continue;
-    const candidates = pools[index].options.map(meal => ({meal, grams: fruitGrams(meal)}))
+    if (shared.has(slot.slot)) continue;
+    const recovery = slot.slot === 'post_workout';
+    if (recovery ? slot.options.some(eggsAndPotato) : !['morning_snack', 'afternoon_snack', 'night_snack'].includes(slot.slot)) continue;
+    const candidates = pools[index].options.filter(meal => !recovery || eggsAndPotato(meal))
+      .map(meal => ({meal, grams: fruitGrams(meal), identity: menuIdentity(meal)}))
       .sort((a, b) => b.grams - a.grams || b.meal.totalFiber - a.meal.totalFiber);
     for (const [optionIndex, original] of slot.options.entries()) {
       const grams = fruitGrams(original);
-      const replacement = candidates.find(({meal, grams: candidateGrams}) => {
-        if (candidateGrams <= grams || meal.totalFiber <= original.totalFiber) return false;
+      const replacement = candidates.find(({meal, grams: candidateGrams, identity}) => {
+        if (!recovery && (candidateGrams <= grams || meal.totalFiber <= original.totalFiber)) return false;
         if (slot.options.some((other, i) => i !== optionIndex &&
-          (menuIdentity(other) === menuIdentity(meal) || other.templateId === meal.templateId))) return false;
+          (menuIdentity(other) === identity || other.templateId === meal.templateId))) return false;
         slot.options[optionIndex] = meal;
         const feasible = menuCombinationsFeasible(result, targets);
         slot.options[optionIndex] = original;
         return feasible;
       });
-      if (replacement) slot.options[optionIndex] = replacement.meal;
+      if (!replacement) continue;
+      slot.options[optionIndex] = replacement.meal;
+      if (recovery) break;
     }
   }
   return result;
@@ -344,7 +350,7 @@ export function generatePrintedPlan(
   if (days.length === 2 && engine.canUseProfessionalMeal) shareDayMenus(days[0], days[1], engine.canUseProfessionalMeal);
   const shared = new Set(days.length === 2 ? days[0].slots.filter(slot => days[1].slots.includes(slot)).map(slot => slot.slot) : []);
   for (const [index, day] of days.entries()) {
-    day.slots = preferFruitInFeasibleMenus(day.slots, dayPools[index], day.targets, shared);
+    day.slots = preferPracticalOptions(day.slots, dayPools[index], day.targets, shared);
   }
   return {
     version: 1,
