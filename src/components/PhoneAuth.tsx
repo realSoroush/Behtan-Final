@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { isValidIranPhone, useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/hooks/useAuth';
 import { APP_LOGO_PATH, APP_NAME_FA } from '@/constants/brand';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import './onboarding/onboarding.css';
@@ -9,6 +9,7 @@ import './auth/phoneAuth.css';
 import { normalizeOnboardingDigits } from '@/utils/onboardingExperience';
 import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 import { AUTH_CONFIG } from '@/config/authConfig';
+import { isValidIranPhone } from '@/services/auth/phone';
 import { AuthServiceError } from '@/services/auth/types';
 
 type AuthStep = 'phone' | 'otp';

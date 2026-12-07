@@ -417,18 +417,23 @@ test('background workspace refresh keeps the overview visible and shows a toast 
   await page.goto('/');
   await expect(page.getByText('مراجعان اخیر',{exact:true})).toBeVisible();
   await expect(page.getByText('در حال دریافت فضای کاری…',{exact:true})).toHaveCount(0);
+  const workspaceReads: string[] = [];
+  page.on('request', request => {
+    if (/\/rest\/v1\/(pro_organizations|pro_memberships|rpc\/pro_specialist_profile)(\?|$)/.test(request.url())) workspaceReads.push(request.url());
+  });
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/rest/v1/rpc/pro_pilot_status', async route => {
     await pending;
     await route.fulfill({status:503,json:{message:'PRO_CONNECTION_ERROR'}});
   });
-  await page.clock.setFixedTime(new Date('2026-12-07T12:02:00Z'));
+  await page.clock.setFixedTime(new Date('2026-12-07T12:00:05Z'));
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await expect(page.getByText('مراجعان اخیر',{exact:true})).toBeVisible();
   await expect(page.getByText('در حال دریافت فضای کاری…',{exact:true})).toHaveCount(0);
   release();
   await expect(page.getByRole('alert')).toBeVisible();
+  expect(workspaceReads).toEqual([]);
   await page.getByRole('button',{name:'بستن پیام خطا'}).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

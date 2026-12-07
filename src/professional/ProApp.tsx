@@ -138,31 +138,37 @@ function Workspace({ userId, phone, view, caseVisit, navigate, onDirty, caseTarg
     createKey = useRef(crypto.randomUUID()),
     pending = useRef(false);
   const load = useCallback(async (background = false) => {
-    if (background && (loadingWorkspace.current || Date.now() - loadedAt.current < 60_000)) return;
+    if (background && loadingWorkspace.current) return;
+    // Keep the workspace list fresh without delaying a revoked-access signal.
+    const cachedWorkspace = background && hadAccess.current && Date.now() - loadedAt.current < 60_000;
     const n = ++seq.current;
     loadingWorkspace.current = true;
     if (!background) { setBusy(true); setError(''); }
     try {
-      const specialist = await specialistApi.get();
-      if (seq.current !== n) return;
-      setProfile(specialist);
-      loadedAt.current = Date.now();
-      if (!specialist.completed) {
-        setAllowed(null); setOrgs([]); setMembers([]); setSelected('');
-        return;
+      if (!cachedWorkspace) {
+        const specialist = await specialistApi.get();
+        if (seq.current !== n) return;
+        setProfile(specialist);
+        if (!specialist.completed) {
+          setAllowed(null); setOrgs([]); setMembers([]); setSelected('');
+          return;
+        }
       }
       const access = await proApi.status();
       if (seq.current !== n) return;
       setAllowed(access);
       if (access) hadAccess.current = true;
       if (!access) {
+        loadedAt.current = 0;
         setOrgs([]);
         setMembers([]);
         setSelected("");
         return;
       }
+      if (cachedWorkspace) return;
       const data = await proApi.workspaces();
       if (seq.current !== n) return;
+      loadedAt.current = Date.now();
       setOrgs(data.organizations);
       setMembers(data.memberships);
       setSelected((s) =>
