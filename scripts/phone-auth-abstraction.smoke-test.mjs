@@ -81,6 +81,16 @@ await rejected.send({ phone: '+989121234567', otp: '654321', message: '' })
   .then(() => { throw new Error('Rejected SMS.ir response was accepted'); })
   .catch((error) => assert(error.message.includes('rejected'), 'SMS.ir rejection did not fail safely'));
 
+const stalledResponse = new SmsIrProvider(
+  (name) => env.get(name),
+  async () => new Response(new ReadableStream({
+    start(controller) { controller.error(new DOMException('Synthetic timeout', 'TimeoutError')); },
+  })),
+);
+await stalledResponse.send({ phone: '+989121234567', otp: '654321', message: '' })
+  .then(() => { throw new Error('Incomplete SMS.ir response was accepted'); })
+  .catch((error) => assert(error.message === 'SMS.ir request timeout', 'SMS.ir body timeout was misclassified'));
+
 console.log('✅ Production phone OTP test passed');
 console.log('   Auth: Supabase Phone OTP only');
 console.log('   Delivery: signed Send SMS Hook -> SMS.ir Verify API');
@@ -88,7 +98,8 @@ console.log('   Abuse protection: Cloudflare Turnstile + resend cooldown');
 
 for (const [error, phase, expected] of [
   [{ code: 'sms_send_failed', status: 422, message: 'invalid payload' }, 'send', 'sms_delivery_failed'],
-  [{ code: 'hook_timeout', status: 500 }, 'send', 'sms_delivery_failed'],
+  [{ code: 'hook_timeout', status: 422 }, 'send', 'sms_hook_timeout'],
+  [{ code: 'hook_timeout_after_retry', status: 422 }, 'send', 'sms_hook_timeout'],
   [{ code: 'captcha_failed', message: 'invalid OTP' }, 'send', 'captcha_required'],
   [{ code: 'over_sms_send_rate_limit', status: 422 }, 'send', 'rate_limited'],
   [{ code: 'request_timeout', status: 504 }, 'send', 'request_timeout'],

@@ -45,6 +45,8 @@ function userMessageForAuthError(error: unknown, fallback: string): string {
         return 'کد تأیید صحیح نیست یا منقضی شده است. دوباره بررسی کنید.';
       case 'sms_delivery_failed':
         return 'ارسال پیامک تأیید انجام نشد. چند لحظه دیگر دوباره تلاش کنید.';
+      case 'sms_hook_timeout':
+        return 'سرویس ارسال به‌موقع پاسخ نداد. اگر برای این درخواست پیامکی رسید، کد آن فعال نیست. پس از پایان شمارش دوباره کد بگیرید.';
       case 'profile_bootstrap_failed':
         return 'ورود انجام شد اما ساخت پروفایل با خطا مواجه شد. دوباره تلاش کنید.';
       case 'captcha_required':

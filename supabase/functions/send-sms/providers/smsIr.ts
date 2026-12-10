@@ -41,6 +41,7 @@ export class SmsIrProvider implements SmsProvider {
     }
 
     let response: Response;
+    let raw: string;
     try {
       response = await this.fetcher(SMS_IR_VERIFY_URL, {
         method: 'POST',
@@ -59,12 +60,12 @@ export class SmsIrProvider implements SmsProvider {
           parameters: [{ name: parameterName, value: input.otp }],
         }),
       });
+      raw = await response.text();
     } catch (error) {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network';
       throw new SmsProviderError(`SMS.ir request ${reason}`, 502);
     }
 
-    const raw = await response.text();
     let result: SmsIrResponse;
     try {
       result = JSON.parse(raw) as SmsIrResponse;

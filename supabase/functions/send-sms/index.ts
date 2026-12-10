@@ -56,6 +56,8 @@ Deno.serve(async (req: Request) => {
   const contentLength = Number(req.headers.get('content-length') ?? 0);
   if (Number.isFinite(contentLength) && contentLength > 64_000) return errorResponse(413, 'Payload too large');
 
+  const started = performance.now();
+  let providerStarted: number | undefined;
   try {
     const rawPayload = await readBoundedText(req, 64_000);
     if (new TextEncoder().encode(rawPayload).byteLength > 64_000) return errorResponse(413, 'Payload too large');
@@ -72,14 +74,22 @@ Deno.serve(async (req: Request) => {
     }
 
     const provider = createSmsProvider((name) => Deno.env.get(name) ?? undefined);
+    providerStarted = performance.now();
     await provider.send({ phone, otp, message: '' });
 
     // Supabase Send SMS Hook only requires an empty successful response.
+    console.info('[send-sms] provider acknowledged', {
+      elapsed_ms: Math.round(performance.now() - started),
+      provider_ms: Math.round(performance.now() - providerStarted),
+    });
     return Response.json({}, { status: 200 });
   } catch (error) {
     if (error instanceof PayloadTooLargeError) return errorResponse(413, 'Payload too large');
     // Log only the error category. Phone, OTP, hook payload and provider key stay out of logs.
-    console.error('[send-sms]', error instanceof SmsProviderError ? error.message : 'Unhandled hook error');
+    console.error('[send-sms]', error instanceof SmsProviderError ? error.message : 'Unhandled hook error', {
+      elapsed_ms: Math.round(performance.now() - started),
+      provider_ms: providerStarted === undefined ? undefined : Math.round(performance.now() - providerStarted),
+    });
 
     if (error instanceof SmsProviderError) {
       return errorResponse(error.status, 'ارسال پیامک تأیید انجام نشد.');
