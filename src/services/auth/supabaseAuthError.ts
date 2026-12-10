@@ -9,9 +9,9 @@ export function mapSupabaseAuthError(error: unknown, phase: Phase = 'session'): 
     case 'over_request_rate_limit':
     case 'over_sms_send_rate_limit': return fail('rate_limited');
     case 'captcha_failed': return fail('captcha_required');
-    case 'sms_send_failed':
     case 'hook_timeout':
-    case 'hook_timeout_after_retry':
+    case 'hook_timeout_after_retry': return fail(phase === 'send' ? 'sms_hook_timeout' : 'network_error');
+    case 'sms_send_failed':
     case 'hook_payload_over_size_limit':
     case 'hook_payload_invalid_content_type': return fail('sms_delivery_failed');
     case 'otp_expired': return fail('invalid_otp');

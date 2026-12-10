@@ -13,6 +13,7 @@ export type AuthErrorCode =
   | 'invalid_otp'
   | 'rate_limited'
   | 'sms_delivery_failed'
+  | 'sms_hook_timeout'
   | 'profile_bootstrap_failed'
   | 'network_error'
   | 'request_timeout'

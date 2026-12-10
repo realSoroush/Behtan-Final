@@ -75,7 +75,7 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
         setResendSeconds(AUTH_CONFIG.otp.resendSeconds);
       }
     } catch (failure) {
-      if (failure instanceof AuthServiceError && (failure.code === 'rate_limited' || failure.code === 'request_timeout')) {
+      if (failure instanceof AuthServiceError && ['rate_limited', 'request_timeout', 'sms_hook_timeout'].includes(failure.code)) {
         setResendSeconds(AUTH_CONFIG.otp.resendSeconds);
         if (failure.code === 'request_timeout') {
           setNormalizedPhone(targetPhone);
@@ -262,7 +262,7 @@ export function PhoneAuth({ onBack }: PhoneAuthProps) {
           </div>
         )}
 
-        {(step === 'phone' || resendChallenge) && <div className="mb-4">
+        {((step === 'phone' && !coolingDown) || resendChallenge) && <div className="mb-4">
           <TurnstileWidget
             resetKey={captchaResetKey}
             onToken={handleCaptchaToken}
